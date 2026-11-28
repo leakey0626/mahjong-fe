@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ActionDock from './components/ActionDock.vue'
 import DiscardRiver from './components/DiscardRiver.vue'
 import HandMatrix from './components/HandMatrix.vue'
+import LandscapeMode from './components/LandscapeMode.vue'
 import MahjongTile from './components/MahjongTile.vue'
 import RollButton from './components/RollButton.vue'
 import SeatPanel from './components/SeatPanel.vue'
@@ -377,6 +378,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div class="header-actions">
+        <LandscapeMode />
         <button type="button" class="button quiet" :aria-pressed="sound" @click="toggleSound">
           <svg class="button-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 9v6h4l5 4V5L8 9H4Z" />
@@ -411,50 +413,52 @@ onUnmounted(() => {
           <div class="table-rail" aria-hidden="true"><div class="table-felt"></div></div>
           <ThinkingIndicator v-if="showThinking" class="arena-thinking" />
           <div class="arena-content">
-            <SeatPanel
-              v-for="{ position, seat, player, win, settlement } in opponentPositions"
-              :key="position"
-              :class="`seat-${position}`"
-              :seat="seat" :player="player" :position="position"
-              :ended="showResult" :win="win" :settlement="settlement"
-              :exchange-target="exchangeTargetSeat === seat.seat_index"
-              :active="seatActive(seat)" :host="seat.seat_index === view?.host_seat && seat.status === 1"
-              :dealer="diceActive && seat.seat_index === prehand.dealer_seat"
-              :ready="showReadiness && !showResult ? seat.ready : null"
-              :score="playerScore(seat)" :can-join="canJoin && enabled && !seat.status"
-              @join="joinTable(tableId, seat.seat_index)"
-            />
-
-            <div class="table-center">
-              <section v-if="showResult" class="result-heading" aria-label="本手亮牌">
-                <h3>全桌亮牌</h3>
-                <p>{{ REASONS[hand.settlement?.reason] || '本手结束' }}</p>
-              </section>
-              <div v-else-if="diceActive || exchanging" class="dice-tray">
-                <TableDice
-                  :dice="diceRoll?.dice" :rolling="holdingDice || submittingDice"
-                  :label="diceLabel"
-                />
-                <ul v-if="diceActive && diceScoreboard.length" class="dice-scores" aria-label="定庄点数">
-                  <li
-                    v-for="score in diceScoreboard" :key="score.seat_index"
-                    :class="{ 'dice-score-dealer': score.seat_index === prehand.dealer_seat }"
-                  >
-                    <span>{{ names[score.seat_index] }}</span>
-                    <strong>{{ score.total }}</strong>
-                  </li>
-                </ul>
-              </div>
-              <DiscardRiver
-                v-else-if="showHand"
-                :key="hand.hand_id"
-                :groups="discardGroups" :last-discard="hand.last_discard" :claim="canRespond ? claim : null"
-                :wall-remaining="hand.wall_remaining"
-                :show-lanes="phase !== PHASE.DINGQUE"
+            <div class="arena-table">
+              <SeatPanel
+                v-for="{ position, seat, player, win, settlement } in opponentPositions"
+                :key="position"
+                :class="`seat-${position}`"
+                :seat="seat" :player="player" :position="position"
+                :ended="showResult" :win="win" :settlement="settlement"
+                :exchange-target="exchangeTargetSeat === seat.seat_index"
+                :active="seatActive(seat)" :host="seat.seat_index === view?.host_seat && seat.status === 1"
+                :dealer="diceActive && seat.seat_index === prehand.dealer_seat"
+                :ready="showReadiness && !showResult ? seat.ready : null"
+                :score="playerScore(seat)" :can-join="canJoin && enabled && !seat.status"
+                @join="joinTable(tableId, seat.seat_index)"
               />
-              <div v-else-if="tableId" class="table-readout">
-                <strong>{{ showReadyCount ? readyCount : occupied }} / 4</strong>
-                <span>{{ showReadyCount ? '已准备' : '已入座' }}</span>
+
+              <div class="table-center">
+                <section v-if="showResult" class="result-heading" aria-label="本手亮牌">
+                  <h3>全桌亮牌</h3>
+                  <p>{{ REASONS[hand.settlement?.reason] || '本手结束' }}</p>
+                </section>
+                <div v-else-if="diceActive || exchanging" class="dice-tray">
+                  <TableDice
+                    :dice="diceRoll?.dice" :rolling="holdingDice || submittingDice"
+                    :label="diceLabel"
+                  />
+                  <ul v-if="diceActive && diceScoreboard.length" class="dice-scores" aria-label="定庄点数">
+                    <li
+                      v-for="score in diceScoreboard" :key="score.seat_index"
+                      :class="{ 'dice-score-dealer': score.seat_index === prehand.dealer_seat }"
+                    >
+                      <span>{{ names[score.seat_index] }}</span>
+                      <strong>{{ score.total }}</strong>
+                    </li>
+                  </ul>
+                </div>
+                <DiscardRiver
+                  v-else-if="showHand"
+                  :key="hand.hand_id"
+                  :groups="discardGroups" :last-discard="hand.last_discard" :claim="canRespond ? claim : null"
+                  :wall-remaining="hand.wall_remaining"
+                  :show-lanes="phase !== PHASE.DINGQUE"
+                />
+                <div v-else-if="tableId" class="table-readout">
+                  <strong>{{ showReadyCount ? readyCount : occupied }} / 4</strong>
+                  <span>{{ showReadyCount ? '已准备' : '已入座' }}</span>
+                </div>
               </div>
             </div>
 

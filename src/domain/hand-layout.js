@@ -7,6 +7,41 @@ export function emptyHandLayout() {
   return Array(CELL_COUNT).fill(null)
 }
 
+export function insertHandTile(cells, source, destination) {
+  if (!Number.isInteger(source) || !Number.isInteger(destination) || source === destination) return cells
+
+  const limit = Math.min(cells.length, CELL_COUNT)
+  if (source < 0 || source >= limit || destination < 0 || destination >= limit || !cells[source]) return cells
+
+  let opening = destination
+  if (cells[destination]) {
+    const rowStart = Math.floor(destination / HAND_COLUMNS) * HAND_COLUMNS
+    const rowEnd = Math.min(rowStart + HAND_COLUMNS, limit)
+    for (let distance = 1; distance < HAND_COLUMNS; distance += 1) {
+      const right = destination + distance
+      const left = destination - distance
+      if (right < rowEnd && (right === source || !cells[right])) {
+        opening = right
+        break
+      }
+      if (left >= rowStart && (left === source || !cells[left])) {
+        opening = left
+        break
+      }
+    }
+    if (opening === destination) return cells
+  }
+
+  const nextCells = cells.slice()
+  nextCells[source] = null
+  const step = opening > destination ? 1 : -1
+  for (let index = opening; index !== destination; index -= step) {
+    nextCells[index] = nextCells[index - step]
+  }
+  nextCells[destination] = cells[source]
+  return nextCells
+}
+
 export function tileFace(tile) {
   return tile ? `${tile.suit}:${tile.rank}` : ''
 }

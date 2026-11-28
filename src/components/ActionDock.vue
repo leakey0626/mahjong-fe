@@ -21,9 +21,8 @@ function measureDock() {
   height.value = Math.ceil(dock.value.getBoundingClientRect().height)
 }
 
-watch([() => props.active, height], ([active, dockHeight]) => {
-  if (active) document.documentElement.style.setProperty('--mahjong-dock-reserve', `${dockHeight + 8}px`)
-  else document.documentElement.style.removeProperty('--mahjong-dock-reserve')
+watch(height, (dockHeight) => {
+  document.documentElement.style.setProperty('--mahjong-dock-reserve', `${dockHeight + 8}px`)
 }, { flush: 'post' })
 
 onMounted(() => {
@@ -87,7 +86,7 @@ onBeforeUnmount(() => {
 }
 
 .dock-claim {
-  --tile-width: 26px;
+  --tile-width: 30px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -124,7 +123,7 @@ onBeforeUnmount(() => {
   flex-basis: 100%;
 }
 
-@media (max-width: 570px) {
+@media (max-width: 570px) and (orientation: portrait) {
   :global(html:has(.action-dock-timed)) {
     scroll-padding-block-end: var(--mahjong-dock-reserve, 0px);
   }

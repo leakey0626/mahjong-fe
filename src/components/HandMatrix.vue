@@ -2,7 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, shallowRef, useId, watch } from 'vue'
 import MahjongTile from './MahjongTile.vue'
 import {
-  HAND_COLUMNS, HAND_ROWS, emptyHandLayout, reconcileHandLayout, sortHandLayout, tileFace,
+  HAND_COLUMNS, HAND_ROWS, emptyHandLayout, insertHandTile, reconcileHandLayout, sortHandLayout, tileFace,
 } from '../domain/hand-layout.js'
 
 const props = defineProps({
@@ -17,7 +17,6 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['select', 'discard', 'exchange-select'])
-const matrix = ref(null)
 const viewport = ref(null)
 const grid = ref(null)
 const gridId = useId()
@@ -38,7 +37,22 @@ let scrollFrame = 0
 const rows = computed(() => Array.from({ length: HAND_ROWS }, (_, row) => (
   cells.value.slice(row * HAND_COLUMNS, (row + 1) * HAND_COLUMNS)
 )))
-const movingEntry = computed(() => drag.value?.moving ? cells.value[drag.value.source] : null)
+const occupiedRows = computed(() => Math.max(1, rows.value.filter((row) => row.some(Boolean)).length))
+const dragSource = computed(() => drag.value?.moving ? drag.value.source : -1)
+const dragTarget = computed(() => drag.value?.moving ? drag.value.target : -1)
+const movingEntry = computed(() => cells.value[dragSource.value])
+const insertionPreview = computed(() => insertHandTile(cells.value, dragSource.value, dragTarget.value))
+const previewShifts = computed(() => {
+  if (insertionPreview.value === cells.value) return null
+
+  // Move the visible faces while keeping the hit targets and row heights stable until drop.
+  const shifts = new Map()
+  for (const [index, entry] of insertionPreview.value.entries()) {
+    if (!entry || entry === movingEntry.value || entry === cells.value[index]) continue
+    shifts.set(entry.id, index - cells.value.indexOf(entry))
+  }
+  return shifts
+})
 const exchangeSuit = computed(() => cells.value.find((entry) => entry?.id === exchangeIds.value[0])?.tile.suit)
 
 watch(
@@ -127,7 +141,7 @@ function toggleExchange(entry) {
 async function toggleZoom() {
   expanded.value = !expanded.value
   await nextTick()
-  if (expanded.value) matrix.value?.scrollIntoView({ block: 'nearest' })
+  if (expanded.value) viewport.value?.scrollIntoView({ block: 'nearest' })
   if (selectedId.value !== null) {
     showCell(grid.value?.querySelector(`[data-hand-cell="${cells.value.findIndex((entry) => entry?.id === selectedId.value)}"]`))
   }
@@ -164,11 +178,18 @@ function focusCell(index) {
 
 function moveEntry(source, destination) {
   const entry = cells.value[source]
-  if (props.disabled || !entry || source === destination || destination < 0) return
+  if (drag.value?.moving || !entry || source === destination || destination < 0) return
 
   const nextCells = cells.value.slice()
   nextCells[source] = nextCells[destination]
   nextCells[destination] = entry
+  placeEntry(nextCells, destination)
+}
+
+function placeEntry(nextCells, destination) {
+  if (props.disabled || nextCells === cells.value) return
+
+  const entry = nextCells[destination]
   cells.value = nextCells
   selectEntry(null)
   focusCell(destination)
@@ -179,7 +200,7 @@ function moveEntry(source, destination) {
 }
 
 function sortTiles() {
-  if (props.disabled) return
+  if (props.disabled || drag.value?.moving) return
 
   cells.value = sortHandLayout(cells.value)
   const selectedCell = cells.value.findIndex((entry) => entry?.id === selectedId.value)
@@ -274,11 +295,13 @@ function pointerTarget(x, y) {
   if (x < Math.max(visible.left, area.left) || x >= Math.min(visible.right, area.right)
     || y < area.top || y >= area.bottom) return -1
 
-  const { width, height } = cell.getBoundingClientRect()
+  const { width } = cell.getBoundingClientRect()
   const columnStep = (area.width - width) / (HAND_COLUMNS - 1)
-  const rowStep = (area.height - height) / (HAND_ROWS - 1)
   const column = Math.round((x - area.left - width / 2) / columnStep)
-  const row = Math.round((y - area.top - height / 2) / rowStep)
+  const row = Array.from(board.children).findIndex((rowElement, index) => {
+    const nextRow = board.children[index + 1]
+    return !nextRow || y < (rowElement.getBoundingClientRect().bottom + nextRow.getBoundingClientRect().top) / 2
+  })
   return row * HAND_COLUMNS + column
 }
 
@@ -327,7 +350,8 @@ function stopPointer(event) {
 
   suppressClickUntil = performance.now() + 400
   if (event.type === 'pointerup') {
-    moveEntry(active.source, pointerTarget(event.clientX, event.clientY))
+    const destination = pointerTarget(event.clientX, event.clientY)
+    placeEntry(insertHandTile(cells.value, active.source, destination), destination)
   }
 }
 
@@ -335,11 +359,11 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 </script>
 
 <template>
-  <section ref="matrix" class="hand-matrix" :class="{ 'hand-expanded': expanded }" aria-label="我的手牌">
+  <section class="hand-matrix" :class="{ 'hand-expanded': expanded }" :style="{ '--occupied-rows': occupiedRows }" role="region" aria-label="我的手牌">
     <div class="hand-heading">
       <div class="hand-heading-text">
         <strong>我的手牌</strong>
-        <span class="hand-instruction">{{ exchangeActive ? '点选三张同花色的牌' : '拖动摆牌，或点选后移至空位' }}</span>
+        <span class="hand-instruction">{{ exchangeActive ? '点选三张同花色的牌' : '拖动插入，或点选后移至空位' }}</span>
       </div>
       <div class="hand-tools">
         <button class="hand-tool hand-zoom" type="button" :aria-expanded="expanded" :aria-controls="gridId" :disabled="disabled" @click="toggleZoom">
@@ -362,7 +386,7 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
         :id="gridId"
         ref="grid"
         class="hand-grid"
-        :class="{ 'has-selection': selectedId !== null && !disabled }"
+        :class="{ 'has-selection': selectedId !== null && !disabled, 'is-reordering': movingEntry }"
         role="grid"
         :aria-disabled="disabled || undefined"
         aria-label="手牌摆放区，共三行十四列"
@@ -383,8 +407,8 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
                 'is-selected': isSelected(entry),
                 'is-drawn': entry && entry.id === drawnId,
                 'is-restricted': restrictedDiscard(entry) || restrictedExchange(entry),
-                'is-source': movingEntry && drag.source === rowIndex * HAND_COLUMNS + columnIndex,
-                'is-target': movingEntry && drag.target === rowIndex * HAND_COLUMNS + columnIndex,
+                'is-source': dragSource === rowIndex * HAND_COLUMNS + columnIndex,
+                'is-target': previewShifts && dragTarget === rowIndex * HAND_COLUMNS + columnIndex,
               }"
               class="hand-cell"
               type="button"
@@ -394,7 +418,7 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
               @keydown="onCellKey($event, rowIndex * HAND_COLUMNS + columnIndex)"
               @pointerdown="startPointer($event, rowIndex * HAND_COLUMNS + columnIndex)"
             >
-              <span v-if="entry" class="hand-face" aria-hidden="true">
+              <span v-if="entry" class="hand-face" :style="{ '--hand-shift': previewShifts?.get(entry.id) }" aria-hidden="true">
                 <slot name="tile" :tile="entry.tile" :selected="Boolean(isSelected(entry))" :drawn="entry.id === drawnId">
                   <MahjongTile :tile="entry.tile" size="hand" />
                 </slot>
@@ -500,22 +524,28 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 
 .hand-matrix:not(.hand-expanded) .hand-zoom { display: none; }
 
+.hand-viewport { container-type: inline-size; }
+
 .hand-expanded {
   --hand-zoom-tile: 44px;
   --hand-row-gap: 4px;
-  scroll-margin-block-end: 94px;
 }
 
 .hand-expanded .hand-viewport {
   overflow-x: auto;
   padding-block: 2px 4px;
   overscroll-behavior-inline: contain;
+  scroll-margin-block-end: 94px;
   scrollbar-color: #c4b688 #1f473b;
   scrollbar-width: thin;
 }
 
 .hand-expanded .hand-grid { width: max-content; }
-.hand-expanded .hand-row { grid-template-columns: repeat(14, var(--hand-zoom-tile)); gap: 4px; }
+.hand-expanded .hand-row {
+  --hand-cell-gap: 4px;
+  --tile-width: var(--hand-zoom-tile);
+  grid-template-columns: repeat(14, var(--hand-zoom-tile));
+}
 .hand-expanded .hand-cell:not(.has-tile) { touch-action: pan-x pan-y; }
 
 .hand-grid {
@@ -524,17 +554,14 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 }
 
 .hand-row {
+  --hand-cell-gap: var(--hand-column-gap, clamp(1px, 0.4vw, 5px));
+  --tile-width: calc((100cqw - 13 * var(--hand-cell-gap)) / 14);
   display: grid;
   grid-template-columns: repeat(14, minmax(0, 1fr));
-  gap: var(--hand-column-gap, clamp(1px, 0.4vw, 5px));
-}
-
-.hand-position {
-  container-type: inline-size;
+  gap: var(--hand-cell-gap);
 }
 
 .hand-cell {
-  --tile-width: 100cqw;
   position: relative;
   display: grid;
   place-items: center;
@@ -555,7 +582,7 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
   touch-action: none;
 }
 
-.hand-cell.is-selected::after,
+.hand-cell.is-selected:not(.is-source)::after,
 .hand-cell.is-target::after,
 .hand-cell:focus-visible::after {
   position: absolute;
@@ -583,14 +610,14 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 }
 
 .hand-cell.is-source .hand-face {
-  opacity: 0.24;
+  visibility: hidden;
 }
 
 .hand-cell.is-restricted:not(.is-source):not(.is-selected) .hand-face {
   opacity: 0.56;
 }
 
-.hand-cell.is-drawn::before {
+.hand-cell.is-drawn .hand-face::before {
   position: absolute;
   z-index: 1;
   top: 4%;
@@ -606,10 +633,16 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 
 .hand-face {
   display: block;
+  position: relative;
   width: 100%;
   line-height: 0;
   pointer-events: none;
+  transform: translateX(calc(var(--hand-shift, 0) * (100% + var(--hand-cell-gap))));
 }
+
+.hand-face :deep(.mahjong-tile) { width: 100%; }
+
+.hand-grid.is-reordering .hand-face { transition: transform 120ms ease-out; }
 
 .hand-drag-preview {
   width: var(--tile-width);
@@ -654,5 +687,42 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 @media (max-width: 570px) {
   .hand-matrix:not(.hand-expanded) .hand-zoom { display: inline-block; }
   .hand-tool { min-height: 44px; padding-inline: 7px; }
+}
+
+@media (orientation: landscape) {
+  .hand-matrix { --empty-hand-row-height: clamp(18px, 4dvh, 28px); }
+
+  .hand-row:not(:has(.has-tile)) .hand-cell {
+    min-height: var(--empty-hand-row-height);
+    aspect-ratio: auto;
+    border-radius: 4px;
+  }
+
+  .hand-grid:is(.has-selection, :has(.is-source)) .hand-row:not(:has(.has-tile)) .hand-cell {
+    box-shadow: inset 0 0 0 1px rgb(255 224 163 / 28%);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 2px; display: contents; }
+  .hand-heading { grid-area: hand-heading; margin: 0; gap: 4px 8px; }
+  .hand-heading-text { column-gap: 6px; }
+  .hand-heading strong { font-size: 12px; }
+  .hand-instruction { font-size: 10px; }
+  .hand-tool { min-height: 32px; padding-inline: 6px; }
+  .hand-scroll-tools { grid-area: hand-zoom-tools; margin: 3px 0 0; }
+  .hand-viewport { grid-area: hand-tiles; margin-top: 2px; }
+  .hand-expanded .hand-viewport { scroll-margin-block-end: 56px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .hand-viewport {
+    /* Size the occupied rows from the space left inside the table. */
+    --empty-rows-height: calc((3 - var(--occupied-rows)) * var(--empty-hand-row-height));
+    --fitted-tile-width: max(16px, calc((100cqh - var(--hand-layout-reserve, 102px) - var(--empty-rows-height)) * .76 / var(--occupied-rows)));
+    --hand-zoom-tile: min(44px, var(--fitted-tile-width));
+    justify-self: center;
+    inline-size: min(100%, calc(14 * var(--fitted-tile-width) + 13 * var(--hand-column-gap)));
+  }
 }
 </style>

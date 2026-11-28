@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import MahjongTile from './MahjongTile.vue'
 import { SUITS } from '../game.js'
 
@@ -19,6 +19,8 @@ const directions = {
 }
 const ranks = '一二三四五六七八九'
 const lanes = new Map()
+const laneWidths = new WeakMap()
+let laneObserver
 const latest = computed(() => {
   const discard = props.lastDiscard
   const claim = props.claim
@@ -42,15 +44,35 @@ function isLatest(group, tile, index) {
 }
 
 function rememberLane(seat, element) {
-  if (element) lanes.set(seat, element)
-  else lanes.delete(seat)
+  const previous = lanes.get(seat)
+  if (previous === element) return
+  if (previous) laneObserver?.unobserve(previous)
+  if (element) {
+    lanes.set(seat, element)
+    laneObserver?.observe(element)
+  } else {
+    lanes.delete(seat)
+  }
 }
 
 function scrollToNewest(lane) {
   lane.scrollLeft = lane.scrollWidth
 }
 
-onMounted(() => lanes.forEach(scrollToNewest))
+onMounted(() => {
+  laneObserver = new ResizeObserver((entries) => {
+    for (const { target, contentRect } of entries) {
+      if (laneWidths.get(target) === contentRect.width) continue
+      laneWidths.set(target, contentRect.width)
+      scrollToNewest(target)
+    }
+  })
+  lanes.forEach((lane) => {
+    scrollToNewest(lane)
+    laneObserver.observe(lane)
+  })
+})
+onUnmounted(() => laneObserver?.disconnect())
 watch(() => props.groups.map((group) => group.tiles.length), async (counts, previousCounts) => {
   const updatedLanes = props.groups.filter((group, index) => counts[index] !== previousCounts[index])
     .map((group) => lanes.get(group.index))
@@ -61,7 +83,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 </script>
 
 <template>
-  <section class="discard-river" aria-label="弃牌区">
+  <section class="discard-river" role="region" aria-label="弃牌区">
     <div class="discard-header">
       <div class="table-readout">
         <span>牌墙剩余</span>
@@ -116,18 +138,18 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 
 <style scoped>
 .discard-river {
-  --river-tile-width: clamp(18px, 2vw, 24px);
+  --river-tile-width: clamp(22px, 2.2vw, 30px);
   display: grid;
   justify-items: center;
   gap: 5px;
-  width: min(100%, 575px);
+  width: min(100%, 650px);
   min-width: 0;
   color: #f4edda;
 }
 
 .discard-header {
-  display: grid;
-  justify-items: center;
+  display: flex;
+  align-items: center;
   gap: 3px;
   min-width: 0;
   max-width: 100%;
@@ -138,13 +160,12 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-items: center;
-  width: 100%;
   min-width: 0;
   min-height: 29px;
 }
 
 .discard-recent-note {
-  --tile-width: 17px;
+  --tile-width: 22px;
   display: flex;
   align-items: center;
   max-width: 100%;
@@ -208,17 +229,30 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 
 @keyframes discard-in { from { opacity: .5; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
-@media (min-width: 861px) and (max-height: 800px) {
-  .discard-river { --river-tile-width: 19px; }
+@media (min-width: 1021px) and (max-height: 800px) {
+  .discard-river { --river-tile-width: clamp(22px, 2.2vw, 27px); }
 }
 
 @media (max-width: 570px) {
   .discard-river { --river-tile-width: 16px; display: contents; }
-  .discard-header { grid-area: center; justify-self: center; }
+  .discard-header { display: grid; justify-items: center; grid-area: center; justify-self: center; }
   .discard-lanes { grid-area: river; justify-self: center; }
   .discard-lane { grid-template-columns: minmax(0, 48px) minmax(0, 1fr); gap: 1px; padding-inline: 3px 1px; }
   .discard-owner { gap: 2px; font-size: 10px; }
   .discard-direction { width: 10px; }
   .discard-tiles { gap: 1px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .discard-river { --river-tile-width: clamp(21px, 3.2vw, 24px); display: contents; }
+  .discard-header { display: contents; }
+  .table-readout { grid-area: wall; justify-self: end; }
+  .discard-recent { grid-area: recent; justify-items: start; min-height: 0; }
+  .discard-recent-note { --tile-width: 20px; min-height: 24px; padding: 1px 4px; font-size: 10px; }
+  .discard-lanes { grid-area: river; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discard-lane { grid-template-columns: minmax(0, 44px) minmax(0, 1fr); gap: 2px; padding-inline: 3px 1px; }
+  .discard-owner { gap: 2px; font-size: 10px; }
+  .discard-direction { width: 10px; }
+  .discard-tiles { gap: 1px; min-height: calc(var(--river-tile-width) / .76 + 4px); padding: 2px; }
 }
 </style>

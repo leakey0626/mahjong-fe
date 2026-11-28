@@ -269,18 +269,18 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
 .seat-tile-stack .mahjong-tile + .mahjong-tile { margin-inline-start: -3px; }
 .seat-tile-stack .mahjong-tile { border-radius: 2px; }
 .seat-open-hand, .seat-melds, .seat-waits { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; }
-.seat-open-hand { --tile-width: clamp(18px, 2.6vw, 27px); gap: 2px; }
+.seat-open-hand { --tile-width: clamp(20px, 2.8vw, 32px); gap: 2px; }
 .seat-reveal-win { outline: 1px solid #f3ca78; }
-.seat-melds { --meld-tile-size: clamp(16px, 2vw, 23px); gap: 4px; align-items: flex-end; }
-.seat-west:not(.is-finished) .seat-melds, .seat-east:not(.is-finished) .seat-melds { --meld-tile-size: clamp(11px, 1.4vw, 17px); }
-.seat-win-tile { --tile-width: 20px; display: grid; place-items: center; padding: 2px; border: 1px solid #eccb82; border-radius: 5px; background: #4f4a31; }
+.seat-melds { --meld-tile-size: clamp(18px, 2.3vw, 27px); gap: 4px; align-items: flex-end; }
+.seat-west:not(.is-finished) .seat-melds, .seat-east:not(.is-finished) .seat-melds { --meld-tile-size: clamp(12px, 1.5vw, 19px); }
+.seat-win-tile { --tile-width: 24px; display: grid; place-items: center; padding: 2px; border: 1px solid #eccb82; border-radius: 5px; background: #4f4a31; }
 .seat-result { display: grid; justify-items: center; gap: 3px; max-width: 100%; color: #f9e8c5; text-align: center; }
 .seat-result:empty { display: none; }
 .seat-result-fan { color: #ffe0a1; font-size: 12px; font-weight: 800; }
 .seat-result-unwon { color: #d1dec8; font-size: 11px; font-weight: 700; }
 .seat-result-names { display: flex; justify-content: center; flex-wrap: wrap; gap: 3px; font-size: 11px; line-height: 1.35; }
 .seat-result-names > span { padding: 1px 4px; border-radius: 4px; background: #1c4436; }
-.seat-waits { --tile-width: 17px; gap: 2px; }
+.seat-waits { --tile-width: 20px; gap: 2px; }
 
 @media (max-width: 780px) {
   :is(.seat-west, .seat-east):not(.is-finished) .seat-plate { flex-direction: column; min-width: 0; width: 100%; gap: 3px; padding: 5px 3px; text-align: center; }
@@ -292,5 +292,20 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
   :is(.seat-west, .seat-east) .seat-tile-stack { --tile-width: clamp(5px, 1.55vw, 6px); }
   :is(.seat-west, .seat-east) .seat-tile-stack .mahjong-tile + .mahjong-tile { margin-inline-start: -2px; }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-melds { --meld-tile-size: clamp(10px, 3.1vw, 14px); }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .seat-panel { gap: 3px; }
+  .seat-plate { min-width: 0; min-height: 30px; gap: 4px; padding: 2px 4px; border-radius: 6px; }
+  .seat-portrait, :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 23px; height: 23px; }
+  .seat-details { gap: 2px; }
+  .seat-name { font-size: 11px; }
+  .seat-empty-mark { width: 19px; height: 19px; }
+  .seat-hand-count { line-height: 1.15; }
+  .seat-tile-stack { display: none; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-plate { width: 100%; padding: 2px 3px; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-melds { --meld-tile-size: clamp(12px, 1.8vw, 16px); }
+  :is(.seat-north, .seat-south):not(.is-finished) .seat-melds { --meld-tile-size: clamp(17px, 2.8vw, 24px); }
+  .seat-south.is-self:not(.is-finished) { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 7px; }
 }
 </style>
