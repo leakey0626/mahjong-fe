@@ -1,0 +1,296 @@
+<script setup>
+import { computed } from 'vue'
+import MahjongMeld from './MahjongMeld.vue'
+import MahjongTile from './MahjongTile.vue'
+import { portraitUrl } from '../game.js'
+
+const props = defineProps({
+  seat: { type: Object, default: null },
+  player: { type: Object, default: null },
+  position: { type: String, default: 'south' },
+  active: Boolean,
+  self: Boolean,
+  host: Boolean,
+  dealer: Boolean,
+  ended: Boolean,
+  win: { type: Object, default: null },
+  settlement: { type: Object, default: null },
+  exchangeTarget: Boolean,
+  ready: { type: Boolean, default: null },
+  score: { type: Number, default: undefined },
+  canJoin: Boolean,
+})
+defineEmits(['join'])
+
+const positions = { north: '对家', west: '左家', east: '右家', south: '本位' }
+const suitNames = { 1: '万', 2: '条', 3: '筒' }
+const seatIndex = computed(() => props.seat?.seat_index ?? props.seat?.SeatIndex ?? props.player?.seat_index)
+const userId = computed(() => props.seat?.user_id ?? props.seat?.UserId ?? props.player?.user_id)
+const seated = computed(() => Boolean(userId.value || props.seat?.status === 1 || props.seat?.Status === 1))
+const nickname = computed(() => props.seat?.nickname || props.seat?.Nickname || props.player?.nickname || '玩家')
+const isBot = computed(() => props.seat?.is_bot ?? props.seat?.IsBot ?? props.player?.is_bot ?? false)
+const acting = computed(() => props.active || props.player?.is_acting || props.player?.IsActing)
+const won = computed(() => Boolean(props.win || props.settlement?.won || props.player?.is_won || props.player?.IsWon))
+const isDealer = computed(() => props.dealer || (props.player?.is_dealer ?? props.player?.IsDealer))
+const hasDingque = computed(() => props.player?.has_dingque ?? props.player?.HasDingque ?? props.seat?.has_dingque ?? props.seat?.HasDingque)
+const dingqueSuit = computed(() => props.player?.dingque_suit ?? props.player?.DingqueSuit ?? props.seat?.dingque_suit ?? props.seat?.DingqueSuit)
+const melds = computed(() => props.player?.melds ?? props.player?.Melds ?? [])
+const reveals = computed(() => props.ended ? (props.player?.revealed_tiles ?? props.player?.RevealedTiles ?? []) : [])
+const tileCount = computed(() => props.player?.tile_count ?? props.player?.TileCount ?? 0)
+const displayTileCount = computed(() => reveals.value.length || tileCount.value)
+const revealedWinIndex = computed(() => {
+  const tile = props.win?.tile
+  return tile ? reveals.value.findLastIndex((face) => face.suit === tile.suit && face.rank === tile.rank) : -1
+})
+const hasPublicHand = computed(() => seated.value && props.player && (!props.self || props.ended))
+const fanTotal = computed(() => props.settlement?.fan_total ?? props.win?.fan_total)
+const fans = computed(() => props.settlement?.fans ?? props.win?.fans ?? [])
+const waitingTiles = computed(() => props.settlement?.tings ?? [])
+const seatScore = computed(() => props.score ?? props.seat?.session_delta ?? props.seat?.SessionDelta ?? 0)
+const scoreText = computed(() => seatScore.value > 0 ? `+${seatScore.value}` : String(seatScore.value))
+const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Avatar || props.player?.avatar, userId.value))
+</script>
+
+<template>
+  <div
+    class="seat-panel"
+    :class="[`seat-${position}`, { 'is-acting': acting, 'is-self': self, 'is-won': won, 'is-empty': !seated, 'is-finished': ended, 'is-exchange-target': exchangeTarget }]"
+    :aria-label="`${positions[position]}${seated ? ` ${nickname}` : ' 空位'}`"
+  >
+    <div v-if="seated" class="seat-plate">
+      <span class="seat-portrait" aria-hidden="true"><img :src="portrait" alt="" /></span>
+      <div class="seat-details">
+        <div class="seat-name-line">
+          <strong class="seat-name" :title="nickname">{{ nickname }}</strong>
+          <span v-if="self" class="seat-tag">我</span>
+          <span v-else-if="isBot" class="seat-tag" aria-label="机器人">AI</span>
+        </div>
+        <div class="seat-data-line">
+          <span v-if="!won || ended" :class="{ 'positive-score': seatScore > 0, 'negative-score': seatScore < 0 }" :aria-label="`积分 ${scoreText}`">{{ scoreText }}</span>
+          <span v-if="won" class="seat-state is-gold">{{ ended ? '胡牌' : '已胡' }}</span>
+          <span v-else-if="ended && player" class="seat-state">未胡</span>
+          <span v-else-if="isDealer" class="seat-state is-gold">庄</span>
+          <span v-else-if="host" class="seat-state" title="房主">房主</span>
+          <span v-if="hasDingque && suitNames[dingqueSuit]" class="seat-state" :data-suit="dingqueSuit">缺{{ suitNames[dingqueSuit] }}</span>
+          <span v-else-if="hasDingque" class="seat-state">已选缺门</span>
+        </div>
+      </div>
+      <span v-if="acting" class="seat-turn" aria-label="当前行动"></span>
+    </div>
+    <button v-else-if="canJoin" class="seat-plate seat-empty seat-join" type="button" @click="$emit('join', seatIndex)">
+      <span class="seat-empty-mark" aria-hidden="true">＋</span><span>入座</span>
+    </button>
+    <div v-else class="seat-plate seat-empty">
+      <span class="seat-empty-mark" aria-hidden="true">{{ positions[position]?.slice(0, 1) }}</span><span>空位</span>
+    </div>
+    <span v-if="seated && ready !== null" class="seat-ready" :class="{ 'seat-ready-on': ready }">
+      {{ ready ? '已准备' : '待准备' }}
+    </span>
+    <span v-if="seated && exchangeTarget" class="seat-target">换给此家</span>
+
+    <div v-if="hasPublicHand" class="seat-hand-display">
+      <span class="seat-hand-count">手牌 <strong>{{ displayTileCount }}</strong> 张</span>
+      <div v-if="ended && reveals.length" class="seat-open-hand" role="group" aria-label="终局手牌">
+        <MahjongTile
+          v-for="(tile, index) in reveals"
+          :key="index"
+          :tile="tile"
+          :class="{ 'seat-reveal-win': index === revealedWinIndex }"
+          size="mini"
+        />
+      </div>
+      <span v-else-if="!ended && !won && tileCount" class="seat-tile-stack" aria-hidden="true">
+        <MahjongTile v-for="tile in tileCount" :key="tile" back size="mini" />
+      </span>
+    </div>
+    <div v-if="seated && !ended && won && win?.tile" class="seat-win-tile" role="group" aria-label="胡牌">
+      <MahjongTile :tile="win.tile" size="mini" />
+    </div>
+    <div v-if="seated && melds.length && (ended || !won || self)" class="seat-melds" role="group" aria-label="副露">
+      <MahjongMeld v-for="(meld, index) in melds" :key="index" :meld="meld" :owner-seat="seatIndex" />
+    </div>
+    <div v-if="seated && ended && player" class="seat-result">
+      <template v-if="won">
+        <span v-if="fanTotal != null" class="seat-result-fan">总番 {{ fanTotal }}</span>
+        <span v-if="fans.length" class="seat-result-names">
+          <span v-for="(fan, index) in fans" :key="index">{{ fan.name }} {{ fan.fan }} 番</span>
+        </span>
+      </template>
+      <template v-else>
+        <span class="seat-result-unwon">总番 0</span>
+        <template v-if="waitingTiles.length">
+          <span class="seat-result-fan">听牌<span v-if="settlement.ting_fan_total">最高 {{ settlement.ting_fan_total }} 番</span></span>
+          <div class="seat-waits" role="group" aria-label="听牌牌面">
+            <MahjongTile v-for="(tile, index) in waitingTiles" :key="index" :tile="tile" size="mini" />
+          </div>
+        </template>
+        <span v-else-if="settlement?.hua_zhu" class="seat-result-fan">花猪</span>
+      </template>
+    </div>
+    <slot></slot>
+  </div>
+</template>
+
+<style scoped>
+.seat-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  z-index: 1;
+}
+
+.seat-plate {
+  position: relative;
+  display: flex;
+  min-width: 102px;
+  max-width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px 4px 4px;
+  border: 1px solid #b8996a;
+  border-radius: 9px;
+  background: linear-gradient(140deg, #fff1d9, #e7d3b1);
+  color: #463323;
+  box-shadow: inset 0 0 0 1px #fff3d6b0, 0 3px 7px #07291e50;
+  line-height: 1.2;
+}
+
+.is-self .seat-plate { background: linear-gradient(130deg, #fff0cc, #e9c991); }
+.is-acting .seat-plate, .is-won .seat-plate { border-color: #fce4a7; box-shadow: inset 0 0 0 1px #fff3d6b0, 0 0 0 2px #a36c37, 0 0 0 4px #f4cc77a5, 0 5px 15px #10281b66; }
+.is-exchange-target .seat-plate { border-color: #eaffc0; box-shadow: inset 0 0 0 1px #fff3d6b0, 0 0 0 2px #40695b, 0 0 0 4px #d8ec9e, 0 3px 14px #122d205e; }
+
+.seat-portrait {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 1px;
+  overflow: hidden;
+  border: 1px solid #be9f74;
+  border-radius: 5px;
+  background: #f1ddbb;
+}
+
+.seat-portrait img { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
+[src$='/7.png'] { image-rendering: auto; }
+.seat-details { min-width: 0; display: grid; gap: 4px; }
+.seat-ready {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #153d3291;
+  color: #f4e2c0;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.seat-ready-on {
+  background: #e4edd6;
+  color: #255742;
+}
+.seat-target {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #e9f2ca;
+  color: #30553d;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.seat-name-line, .seat-data-line { display: flex; min-width: 0; align-items: center; gap: 4px; }
+.seat-name { overflow: hidden; max-width: 100px; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.seat-data-line { flex-wrap: wrap; color: #79634d; font: 700 10px/1.1 var(--mono, monospace); }
+.seat-tag, .seat-state { flex: none; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.seat-tag { border-radius: 2px; padding: 2px 3px; background: #b3bc9d6b; color: #365345; }
+.seat-state { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.seat-state.is-gold { color: #88541f; }
+.seat-state[data-suit='1'], .negative-score { color: #a04437; }
+.seat-state[data-suit='2'], .positive-score { color: #28704d; }
+.seat-state[data-suit='3'] { color: #3c5e83; }
+
+.seat-turn {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #856237;
+  border-radius: 50%;
+  background: #f8d087;
+  box-shadow: 0 0 6px #fcdb93;
+}
+
+.seat-empty {
+  justify-content: center;
+  border: 1px dashed #dddfc691;
+  background: #173f2f38;
+  color: #e2e5cc;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seat-empty-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #aac1a48c;
+  border-radius: 5px;
+  color: #d9e5d1;
+  font-size: 12px;
+}
+
+.seat-join:hover { background: #285a43; border-color: #dfd9ae; }
+
+.seat-hand-display {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+}
+
+.seat-hand-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #e3e9cf;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.seat-hand-count strong { color: #fff2cb; font: 800 12px/1 var(--mono, monospace); }
+.seat-tile-stack { --tile-width: 9px; display: flex; align-items: center; }
+.seat-tile-stack .mahjong-tile + .mahjong-tile { margin-inline-start: -3px; }
+.seat-tile-stack .mahjong-tile { border-radius: 2px; }
+.seat-open-hand, .seat-melds, .seat-waits { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; }
+.seat-open-hand { --tile-width: clamp(18px, 2.6vw, 27px); gap: 2px; }
+.seat-reveal-win { outline: 1px solid #f3ca78; }
+.seat-melds { --meld-tile-size: clamp(16px, 2vw, 23px); gap: 4px; align-items: flex-end; }
+.seat-west:not(.is-finished) .seat-melds, .seat-east:not(.is-finished) .seat-melds { --meld-tile-size: clamp(11px, 1.4vw, 17px); }
+.seat-win-tile { --tile-width: 20px; display: grid; place-items: center; padding: 2px; border: 1px solid #eccb82; border-radius: 5px; background: #4f4a31; }
+.seat-result { display: grid; justify-items: center; gap: 3px; max-width: 100%; color: #f9e8c5; text-align: center; }
+.seat-result:empty { display: none; }
+.seat-result-fan { color: #ffe0a1; font-size: 12px; font-weight: 800; }
+.seat-result-unwon { color: #d1dec8; font-size: 11px; font-weight: 700; }
+.seat-result-names { display: flex; justify-content: center; flex-wrap: wrap; gap: 3px; font-size: 11px; line-height: 1.35; }
+.seat-result-names > span { padding: 1px 4px; border-radius: 4px; background: #1c4436; }
+.seat-waits { --tile-width: 17px; gap: 2px; }
+
+@media (max-width: 780px) {
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-plate { flex-direction: column; min-width: 0; width: 100%; gap: 3px; padding: 5px 3px; text-align: center; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-details { width: 100%; gap: 3px; }
+  :is(.seat-west, .seat-east):not(.is-finished) :is(.seat-name-line, .seat-data-line) { justify-content: center; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-name { font-size: 11px; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-tag { display: none; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 29px; height: 29px; }
+  :is(.seat-west, .seat-east) .seat-tile-stack { --tile-width: clamp(5px, 1.55vw, 6px); }
+  :is(.seat-west, .seat-east) .seat-tile-stack .mahjong-tile + .mahjong-tile { margin-inline-start: -2px; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-melds { --meld-tile-size: clamp(10px, 3.1vw, 14px); }
+}
+</style>
