@@ -15,11 +15,12 @@ const faces = [
   [1, 3, 5, 7, 9],
   [1, 3, 4, 6, 7, 9],
 ]
+const rollingFaces = [1, 2, 3, 4, 5, 6]
 const numerals = ['','一','二','三','四','五','六']
 const tray = ref(null)
 const settleAnimations = new Map()
 const hasResult = computed(() => props.dice?.length === 2 && props.dice.every((value) => Number.isInteger(value) && value >= 1 && value <= 6))
-const visibleFaces = computed(() => hasResult.value ? props.dice : [0, 0])
+const visibleFaces = computed(() => hasResult.value ? props.dice : [1, 2])
 const caption = computed(() => {
   if (props.rolling) return '骰子转动中'
   if (props.label) return props.label
@@ -74,14 +75,14 @@ onBeforeUnmount(stopSettling)
       >
         <div class="dice-piece">
           <div
-            v-for="(pips, faceIndex) in faces"
-            :key="faceIndex"
+            v-for="face in rolling ? rollingFaces : [value]"
+            :key="face"
             class="dice-face"
-            :class="{ 'dice-face-visible': value === faceIndex + 1 }"
-            :data-face="faceIndex + 1"
-            :style="{ '--face-index': faceIndex }"
+            :class="{ 'dice-face-visible': face === value }"
+            :data-face="face"
+            :style="{ '--face-index': face - 1 }"
           >
-            <i v-for="pip in pips" :key="pip" class="dice-pip" :style="{ 'grid-row': Math.ceil(pip / 3), 'grid-column': (pip - 1) % 3 + 1 }"></i>
+            <i v-for="pip in faces[face - 1]" :key="pip" class="dice-pip" :style="{ 'grid-row': Math.ceil(pip / 3), 'grid-column': (pip - 1) % 3 + 1 }"></i>
           </div>
         </div>
       </div>
@@ -92,7 +93,7 @@ onBeforeUnmount(stopSettling)
 
 <style scoped>
 .table-dice {
-  --dice-size: clamp(30px, 4.8vw, 44px);
+  --dice-size: clamp(23px, 4vw, 32px);
   display: grid;
   justify-items: center;
   gap: 3px;
@@ -107,7 +108,7 @@ onBeforeUnmount(stopSettling)
   justify-content: center;
   gap: calc(var(--dice-size) * .44);
   width: 100%;
-  padding: calc(var(--dice-size) * .24) calc(var(--dice-size) * .20);
+  padding: calc(var(--dice-size) * .30) calc(var(--dice-size) * .20) calc(var(--dice-size) * .15);
 }
 
 .dice-slot {
@@ -119,24 +120,18 @@ onBeforeUnmount(stopSettling)
   height: var(--dice-size);
 }
 
-.dice-slot + .dice-slot { --dice-cycle: .72s; --dice-step: -.12s; }
-.dice-slot::before {
-  position: absolute;
-  inset: auto -8% -5%;
-  height: 22%;
-  border-radius: 50%;
-  background: radial-gradient(ellipse, #263d2e63 15%, transparent 72%);
-  content: '';
+.dice-slot + .dice-slot {
+  --dice-cycle: .72s;
+  --dice-step: -.12s;
 }
 
 .dice-piece {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--tile-face-edge);
-  border-bottom: max(2px, calc(var(--dice-size) * .11)) solid var(--tile-face-base);
-  border-radius: calc(var(--dice-size) * .15);
-  background: var(--tile-face-surface);
-  box-shadow: inset 0 0 0 1px var(--tile-face-inlay), 0 1px 3px #28372e58;
+  border: 1px solid #fffdf4b0;
+  border-radius: 22%;
+  background: linear-gradient(145deg, #fffdf6, #f2ebdc);
+  box-shadow: 0 2px 5px #16332652;
 }
 
 .dice-face {
@@ -145,30 +140,25 @@ onBeforeUnmount(stopSettling)
   display: grid;
   grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
   place-items: center;
-  padding: 12%;
+  padding: 10%;
   opacity: 0;
 }
 
 .dice-face-visible { opacity: 1; }
 
 .dice-pip {
-  --pip-ink: #3c5d83;
-  --pip-rim: #27436a;
-  width: 78%;
+  width: 66%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--pip-rim) 0 19%, #faf3dd 23% 33%, var(--pip-ink) 38% 61%, var(--pip-rim) 65% 78%, transparent 81%);
+  background: #302b29;
+  box-shadow: inset 0 1px 1px #0006, 0 1px #fff9;
 }
 
-.dice-face[data-face='4'] .dice-pip {
-  --pip-ink: #b03b33;
-  --pip-rim: #8b2924;
+.dice-face:is([data-face='1'], [data-face='4']) .dice-pip {
+  background: #b0312d;
 }
 
-.dice-face[data-face='1'] .dice-pip {
-  width: 132%;
-  background: radial-gradient(circle, #b74738 0 20%, #efe1c8 22% 32%, #327453 34% 46%, #efe1c8 48% 54%, #a6352d 56% 70%, transparent 73%);
-}
+.dice-face[data-face='1'] .dice-pip { width: 90%; }
 
 .dice-rolling .dice-piece { animation: dice-roll .72s linear infinite; }
 .dice-rolling .dice-slot + .dice-slot .dice-piece { animation: dice-roll .83s -.22s linear infinite reverse; }
@@ -180,6 +170,7 @@ onBeforeUnmount(stopSettling)
   font-weight: 750;
   line-height: 1.35;
   text-align: center;
+  text-shadow: 0 1px 2px #102e21;
 }
 
 @keyframes dice-roll {

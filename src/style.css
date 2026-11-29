@@ -146,7 +146,8 @@ ul { padding: 0; margin: 0; list-style: none; }
 .stage-active { border-color: #afc0a8; background: #e3eadb; color: #37604a; }
 
 .arena {
-  --hand-muted: #f0e6d1;
+  --hand-text: #fff8e8;
+  --hand-muted: #fff5df;
   position: relative;
   isolation: isolate;
   min-width: 0;
@@ -172,15 +173,28 @@ ul { padding: 0; margin: 0; list-style: none; }
   position: absolute;
   isolation: isolate;
   inset: 12px;
-  border: 1px solid #607268;
+  border: 1px solid #2c704e;
   border-radius: 19px;
-  background: radial-gradient(ellipse at 50% 36%, #536b60 0%, #51695f 48%, #4c645b 74%, #465d54 100%);
-  box-shadow: 0 0 0 1px #6c573d, inset 0 0 0 2px #263e3438, inset 0 5px 17px #21372f43;
+  background: #408c5e;
+  box-shadow: 0 0 0 1px #6c573d, inset 0 0 0 2px #1d55353b;
 }
 
-.table-felt::before, .table-felt::after { content: ''; position: absolute; border-radius: inherit; }
-.table-felt::before { inset: 0; opacity: .24; background: repeating-conic-gradient(#203b301c 0 25%, #f6efd510 0 50%) 0 0 / 3px 3px; }
-.table-felt::after { inset: 7px; border: 1px solid #dce1d127; }
+.table-felt::after {
+  position: absolute;
+  inset: 7px;
+  border: 1px solid #e1ebba45;
+  border-radius: inherit;
+  content: '';
+}
+
+.arena .seat-empty:not(.seat-join:hover) { background: #173f2f80; }
+.arena .discard-lane { background: #163c307d; }
+.arena .discard-lane-recent { background: #343f2a85; }
+.arena :is(.seat-hand-count, .seat-result-fan, .seat-result-unwon, .hand-heading-text, .discard-recent-empty),
+.arena .hand-scroll-tools > span,
+.arena .spectator-hand > strong {
+  text-shadow: 0 1px 2px #102e21, 0 0 4px #102e21aa;
+}
 
 .arena-content {
   display: grid;
