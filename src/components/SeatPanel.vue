@@ -10,10 +10,11 @@ const props = defineProps({
   position: { type: String, default: 'south' },
   active: Boolean,
   self: Boolean,
-  host: Boolean,
+  viewing: Boolean,
   dealer: Boolean,
   ended: Boolean,
   win: { type: Object, default: null },
+  winRank: { type: Number, default: 0 },
   settlement: { type: Object, default: null },
   exchangeTarget: Boolean,
   ready: { type: Boolean, default: null },
@@ -27,11 +28,11 @@ defineEmits(['join', 'remove-bot'])
 
 const positions = { north: '对家', west: '左家', east: '右家', south: '本位' }
 const suitNames = { 1: '万', 2: '条', 3: '筒' }
+const trophies = ['', '率先胡牌 · 金杯', '第二位胡牌 · 银杯', '第三位胡牌 · 铜杯']
 const seatIndex = computed(() => props.seat?.seat_index ?? props.seat?.SeatIndex ?? props.player?.seat_index)
 const userId = computed(() => props.seat?.user_id ?? props.seat?.UserId ?? props.player?.user_id)
 const seated = computed(() => Boolean(userId.value || props.seat?.status === 1 || props.seat?.Status === 1))
 const nickname = computed(() => props.seat?.nickname || props.seat?.Nickname || props.player?.nickname || '玩家')
-const isBot = computed(() => props.seat?.is_bot ?? props.seat?.IsBot ?? props.player?.is_bot ?? false)
 const acting = computed(() => props.active || props.player?.is_acting || props.player?.IsActing)
 const won = computed(() => Boolean(props.win || props.settlement?.won || props.player?.is_won || props.player?.IsWon))
 const isDealer = computed(() => props.dealer || (props.player?.is_dealer ?? props.player?.IsDealer))
@@ -45,7 +46,7 @@ const revealedWinIndex = computed(() => {
   const tile = props.win?.tile
   return tile ? reveals.value.findLastIndex((face) => face.suit === tile.suit && face.rank === tile.rank) : -1
 })
-const hasPublicHand = computed(() => seated.value && props.player && (!props.self || props.ended))
+const hasPublicHand = computed(() => seated.value && props.player && (props.ended || (!props.self && !props.viewing)))
 const fanTotal = computed(() => props.settlement?.fan_total ?? props.win?.fan_total)
 const fans = computed(() => props.settlement?.fans ?? props.win?.fans ?? [])
 const waitingTiles = computed(() => props.settlement?.tings ?? [])
@@ -61,24 +62,34 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
     :aria-label="`${positions[position]}${seated ? ` ${nickname}` : ' 空位'}`"
   >
     <div v-if="seated" class="seat-plate">
-      <button
-        v-if="canRemoveBot" type="button" class="seat-portrait seat-portrait-action"
-        :disabled="botActionDisabled" :aria-label="`请走 ${nickname}`" title="请走机器人"
-        @click="$emit('remove-bot')"
-      ><img :src="portrait" alt=""></button>
-      <span v-else class="seat-portrait" aria-hidden="true"><img :src="portrait" alt=""></span>
+      <span
+        v-if="won && trophies[winRank]"
+        class="seat-trophy" :data-rank="winRank" role="img"
+        :aria-label="trophies[winRank]"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 5H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 1h8" fill="none" />
+          <path d="M7 3h10v6a5 5 0 0 1-10 0z" />
+        </svg>
+      </span>
+      <slot name="portrait" :src="portrait" :nickname="nickname">
+        <button
+          v-if="canRemoveBot" type="button" class="seat-portrait seat-portrait-action"
+          :disabled="botActionDisabled" :aria-label="`请走 ${nickname}`" title="请走机器人"
+          @click="$emit('remove-bot')"
+        ><img :src="portrait" alt=""></button>
+        <span v-else class="seat-portrait" aria-hidden="true"><img :src="portrait" alt=""></span>
+      </slot>
       <div class="seat-details">
         <div class="seat-name-line">
           <strong class="seat-name" :title="nickname">{{ nickname }}</strong>
           <span v-if="self" class="seat-tag">我</span>
-          <span v-else-if="isBot" class="seat-tag" aria-label="机器人">AI</span>
         </div>
         <div class="seat-data-line">
           <span v-if="!won || ended" :class="{ 'positive-score': seatScore > 0, 'negative-score': seatScore < 0 }" :aria-label="`积分 ${scoreText}`">{{ scoreText }}</span>
           <span v-if="won" class="seat-state is-gold">{{ ended ? '胡牌' : '已胡' }}</span>
           <span v-else-if="ended && player" class="seat-state">未胡</span>
           <span v-else-if="isDealer" class="seat-state is-gold">庄</span>
-          <span v-else-if="host" class="seat-state" title="房主">房主</span>
           <span v-if="hasDingque && suitNames[dingqueSuit]" class="seat-state" :data-suit="dingqueSuit">缺{{ suitNames[dingqueSuit] }}</span>
           <span v-else-if="hasDingque" class="seat-state">已选缺门</span>
         </div>
@@ -172,6 +183,27 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
 .is-acting .seat-plate, .is-won .seat-plate { border-color: #fce4a7; box-shadow: inset 0 0 0 1px #fff3d6b0, 0 0 0 2px #a36c37, 0 0 0 4px #f4cc77a5, 0 5px 15px #10281b66; }
 .is-exchange-target .seat-plate { border-color: #eaffc0; box-shadow: inset 0 0 0 1px #fff3d6b0, 0 0 0 2px #40695b, 0 0 0 4px #d8ec9e, 0 3px 14px #122d205e; }
 
+.seat-trophy {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -8px;
+  inset-inline-start: -8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  aspect-ratio: 1;
+  border: 1px solid var(--trophy-outline);
+  border-radius: 50%;
+  background: var(--trophy-background);
+  box-shadow: 0 1px 3px #3f2e1e79;
+  pointer-events: none;
+}
+
+.seat-trophy svg { width: 75%; fill: var(--trophy-fill); stroke: var(--trophy-outline); stroke-width: 1.7; }
+.seat-trophy[data-rank='1'] { --trophy-background: #fff1bb; --trophy-fill: #e9ac38; --trophy-outline: #865618; }
+.seat-trophy[data-rank='2'] { --trophy-background: #edf2f5; --trophy-fill: #b3c2ce; --trophy-outline: #546774; }
+.seat-trophy[data-rank='3'] { --trophy-background: #f9e0c9; --trophy-fill: #d99567; --trophy-outline: #875038; }
+
 .seat-portrait {
   display: grid;
   place-items: center;
@@ -194,7 +226,7 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
   border-radius: 4px;
   background: #153d3291;
   color: #f4e2c0;
-  font-size: 11px;
+  font-size: calc(11px + var(--table-font-increase, 0px));
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -207,14 +239,14 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
   border-radius: 4px;
   background: #e9f2ca;
   color: #30553d;
-  font-size: 10px;
+  font-size: calc(10px + var(--table-font-increase, 0px));
   font-weight: 750;
   white-space: nowrap;
 }
 .seat-name-line, .seat-data-line { display: flex; min-width: 0; align-items: center; gap: 4px; }
-.seat-name { overflow: hidden; max-width: 100px; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.seat-data-line { flex-wrap: wrap; color: #79634d; font: 700 10px/1.1 var(--mono, monospace); }
-.seat-tag, .seat-state { flex: none; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.seat-name { overflow: hidden; max-width: 100px; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px + var(--table-font-increase, 0px)); }
+.seat-data-line { flex-wrap: wrap; color: #79634d; font: 700 calc(10px + var(--table-font-increase, 0px))/1.1 var(--mono, monospace); }
+.seat-tag, .seat-state { flex: none; font-size: calc(9px + var(--table-font-increase, 0px)); font-weight: 800; white-space: nowrap; }
 .seat-tag { border-radius: 2px; padding: 2px 3px; background: #b3bc9d6b; color: #365345; }
 .seat-state { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 .seat-state.is-gold { color: #88541f; }
@@ -240,7 +272,7 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
   background: #173f2f38;
   color: #e2e5cc;
   box-shadow: none;
-  font-size: 12px;
+  font-size: calc(12px + var(--table-font-increase, 0px));
   font-weight: 700;
 }
 
@@ -252,7 +284,7 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
   border: 1px solid #aac1a48c;
   border-radius: 5px;
   color: #d9e5d1;
-  font-size: 12px;
+  font-size: calc(12px + var(--table-font-increase, 0px));
 }
 
 .seat-join:hover { background: #285a43; border-color: #dfd9ae; }
@@ -270,11 +302,11 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
   align-items: center;
   gap: 2px;
   color: #e3e9cf;
-  font-size: 10px;
+  font-size: calc(10px + var(--table-font-increase, 0px));
   white-space: nowrap;
 }
 
-.seat-hand-count strong { color: #fff2cb; font: 800 12px/1 var(--mono, monospace); }
+.seat-hand-count strong { color: #fff2cb; font: 800 calc(12px + var(--table-font-increase, 0px))/1 var(--mono, monospace); }
 .seat-tile-stack { --tile-width: 9px; display: flex; align-items: center; }
 .seat-tile-stack .mahjong-tile + .mahjong-tile { margin-inline-start: -3px; }
 .seat-tile-stack .mahjong-tile { border-radius: 2px; }
@@ -286,9 +318,9 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
 .seat-win-tile { --tile-width: 24px; display: grid; place-items: center; padding: 2px; border: 1px solid #eccb82; border-radius: 5px; background: #4f4a31; }
 .seat-result { display: grid; justify-items: center; gap: 3px; max-width: 100%; color: #f9e8c5; text-align: center; }
 .seat-result:empty { display: none; }
-.seat-result-fan { color: #ffe0a1; font-size: 12px; font-weight: 800; }
-.seat-result-unwon { color: #d1dec8; font-size: 11px; font-weight: 700; }
-.seat-result-names { display: flex; justify-content: center; flex-wrap: wrap; gap: 3px; font-size: 11px; line-height: 1.35; }
+.seat-result-fan { color: #ffe0a1; font-size: calc(12px + var(--table-font-increase, 0px)); font-weight: 800; }
+.seat-result-unwon { color: #d1dec8; font-size: calc(11px + var(--table-font-increase, 0px)); font-weight: 700; }
+.seat-result-names { display: flex; justify-content: center; flex-wrap: wrap; gap: 3px; font-size: calc(11px + var(--table-font-increase, 0px)); line-height: 1.35; }
 .seat-result-names > span { padding: 1px 4px; border-radius: 4px; background: #1c4436; }
 .seat-waits { --tile-width: 20px; gap: 2px; }
 
@@ -296,7 +328,7 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
   :is(.seat-west, .seat-east):not(.is-finished) .seat-plate { flex-direction: column; min-width: 0; width: 100%; gap: 3px; padding: 5px 3px; text-align: center; }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-details { width: 100%; gap: 3px; }
   :is(.seat-west, .seat-east):not(.is-finished) :is(.seat-name-line, .seat-data-line) { justify-content: center; }
-  :is(.seat-west, .seat-east):not(.is-finished) .seat-name { font-size: 11px; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-name { font-size: calc(11px + var(--table-font-increase, 0px)); }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-tag { display: none; }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 29px; height: 29px; }
   :is(.seat-west, .seat-east) .seat-tile-stack { --tile-width: clamp(5px, 1.55vw, 6px); }
@@ -306,10 +338,11 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
 
 @media (orientation: landscape) and (max-height: 520px) {
   .seat-panel { gap: 3px; }
+  .seat-trophy { width: 18px; inset-block-start: -5px; inset-inline-start: -5px; }
   .seat-plate { min-width: 0; min-height: 30px; gap: 4px; padding: 2px 4px; border-radius: 6px; }
   .seat-portrait, :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 23px; height: 23px; }
   .seat-details { gap: 2px; }
-  .seat-name { font-size: 11px; }
+  .seat-name { font-size: calc(11px + var(--table-font-increase, 0px)); }
   .seat-empty-mark { width: 19px; height: 19px; }
   .seat-hand-count { line-height: 1.15; }
   .seat-tile-stack { display: none; }

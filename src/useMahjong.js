@@ -1,9 +1,10 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api } from './api.js'
 import { COMMAND, describeEvent } from './game.js'
+import { ArenaAudio } from './domain/tex-audio.js'
 
 const SESSION_KEY = 'mahjong-session'
-const SOUND_KEY = 'mahjong-sound'
+const PERSPECTIVE_KEY = 'mahjong-spectator'
 const soundFiles = { 20: 'deal', 25: 'action' }
 
 function storedSession() {
@@ -31,16 +32,24 @@ export function useMahjong() {
   const clockOffset = ref(0)
   const coins = ref(null)
   const lastSettlement = ref(null)
-  const sound = ref(localStorage.getItem(SOUND_KEY) !== 'off')
+  const audio = new ArenaAudio()
+  const audioSettings = ref({
+    music: audio.enabled('music'),
+    effects: audio.enabled('effects'),
+    voice: audio.enabled('voice'),
+  })
+  const sound = computed(() => Object.values(audioSettings.value).some(Boolean))
   const tableId = computed(() => view.value?.table_id || '')
+  let spectatorPreference
   let timer
   let pollController
   let avatarController
   let epoch = 0
   let stopped = false
   let lobbyRefresh = 0
-  let soundEnabled = false
-  const audio = new Map()
+  let eventCursor = 0
+  const activityNames = new Map()
+  const heardEvents = new Set()
 
   function setTableLink(id = '') {
     const url = new URL(location.href)
@@ -49,24 +58,30 @@ export function useMahjong() {
     if (url.href !== location.href) history.replaceState(null, '', url)
   }
 
-  function playSound(name) {
-    if (!sound.value || !soundEnabled) return
-    const clip = audio.get(name) || new Audio(`${import.meta.env.BASE_URL}audio/${name}.mp3`)
-    audio.set(name, clip)
-    clip.volume = name === 'win' ? 0.4 : 0.27
-    clip.currentTime = 0
-    clip.play().catch(() => {})
-  }
-
   function unlockSound() {
-    soundEnabled = true
-    playSound('click')
+    audio.unlock({ playbackSession: true })
   }
 
-  function toggleSound() {
-    sound.value = !sound.value
-    localStorage.setItem(SOUND_KEY, sound.value ? 'on' : 'off')
-    unlockSound()
+  function toggleAudio(channel) {
+    const enabled = !audioSettings.value[channel]
+    audioSettings.value[channel] = enabled
+    audio.setEnabled(channel, enabled)
+  }
+
+  async function previewAudio() {
+    let timeout
+    try {
+      return await Promise.race([
+        audio.preview(),
+        new Promise((resolve) => { timeout = setTimeout(() => resolve(false), 4500) }),
+      ])
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  function playInteraction(payload) {
+    audio.interaction(payload)
   }
 
   function stopPoll() {
@@ -85,38 +100,60 @@ export function useMahjong() {
     activity.value = []
     coins.value = null
     lastSettlement.value = null
+    activityNames.clear()
+    heardEvents.clear()
+    eventCursor = 0
+    spectatorPreference = undefined
+    audio.setInGame(false)
     localStorage.removeItem(SESSION_KEY)
     connection.value = 'connecting'
     notice.value = message
   }
 
-  function accept(next, { quiet = false } = {}) {
+  function accept(next, { quiet = false, readEvents = false } = {}) {
     if (!next) return
     const previous = view.value
     const changedTable = previous?.table_id !== next.table_id
-    const resetHistory = changedTable || next.seq < previous.seq
-    const previousSeq = resetHistory ? 0 : previous.seq
+    const resetHistory = changedTable || (previous && next.seq < previous.seq)
     if (resetHistory) {
       activity.value = []
       lastSettlement.value = null
       lobbyRefresh = 0
+      activityNames.clear()
+      heardEvents.clear()
+      eventCursor = 0
     }
+    // Command responses contain only the events produced by the command.
+    if (readEvents) eventCursor = next.seq
     const events = next.events || []
     const known = new Set(activity.value.map((entry) => entry.seq))
-    const entries = events.map((event) => ({
-      seq: event.seq, at: event.at, kind: event.kind, text: describeEvent(event, next.seats),
-    })).filter((entry) => entry.text && !known.has(entry.seq))
+    for (const player of [...next.seats, ...(next.hand?.players || [])]) {
+      if (player.user_id && player.nickname) activityNames.set(player.user_id, player.nickname)
+    }
+    const occupants = next.seats.map((seat) => seat.user_id)
+    const entries = []
+    for (const event of events.slice().reverse()) {
+      const index = event.payload?.seat_index
+      const userId = event.payload?.user_id || occupants[index]
+      const text = describeEvent(event, activityNames.get(userId))
+      if (text && !known.has(event.seq)) entries.push({ seq: event.seq, at: event.at, kind: event.kind, text })
+      if (event.kind === 2) occupants[index] = null
+      if (event.kind === 4) occupants[index] = userId
+    }
     if (entries.length) {
       activity.value = [...entries, ...activity.value].sort((older, newer) => newer.seq - older.seq).slice(0, 32)
     }
+    const recentSounds = events.filter((event) => (soundFiles[event.kind] || event.kind === 26 || event.kind === 32)
+      && event.at >= next.server_time - 2 && !heardEvents.has(event.seq))
+    for (const event of recentSounds) heardEvents.add(event.seq)
+    while (heardEvents.size > 128) heardEvents.delete(heardEvents.values().next().value)
     if (!quiet && !changedTable) {
-      const recent = events.filter((event) => event.seq > previousSeq)
-      const win = recent.some((event) => event.kind === 32)
-      const myTurn = recent.some((event) => event.kind === 26 && event.payload?.seat_index === next.my_seat)
-      const latestSound = recent.findLast((event) => soundFiles[event.kind])
-      if (win) playSound('win')
-      else if (myTurn) playSound('turn')
-      else if (latestSound) playSound(soundFiles[latestSound.kind])
+      const win = recentSounds.some((event) => event.kind === 32)
+      const myTurn = recentSounds.some((event) => event.kind === 26 && event.payload?.seat_index === next.my_seat)
+      const latestSound = recentSounds.findLast((event) => soundFiles[event.kind])
+      if (win) audio.effect('win')
+      else if (myTurn) audio.playTurnCue()
+      else if (latestSound) audio.effect(soundFiles[latestSound.kind])
     }
     const settled = events.findLast((event) => event.kind === 27 && event.payload?.settlement)
     if (next.hand?.settlement) {
@@ -128,13 +165,26 @@ export function useMahjong() {
     if (next.my_coins !== undefined) coins.value = next.my_coins
     if (next.server_time) clockOffset.value = next.server_time - Math.floor(Date.now() / 1000)
     view.value = next
+    audio.setInGame(Boolean(next.table_id && !next.table_ended && (next.hand || next.prehand)))
     setTableLink(next.table_id)
     connection.value = 'online'
   }
 
-  function viewPath({ id = tableId.value, since = view.value?.seq || 0, snapshot = false } = {}) {
+  function savedPerspective(id) {
+    try {
+      const saved = spectatorPreference ?? JSON.parse(sessionStorage.getItem(PERSPECTIVE_KEY))
+      if (saved?.table === id && saved.user === session.value?.userId) return saved.seat
+    } catch {
+      return undefined
+    }
+  }
+
+  function viewPath({ id = tableId.value, since = eventCursor, snapshot = false, perspective = savedPerspective(id) } = {}) {
     const query = new URLSearchParams()
-    if (id) query.set('tableId', id)
+    if (id) {
+      query.set('tableId', id)
+      query.set('spectatorSeat', perspective ?? 'auto')
+    }
     if (snapshot) query.set('snapshot', '1')
     else if (since) query.set('sinceSeq', String(since))
     return `/view?${query}`
@@ -157,7 +207,11 @@ export function useMahjong() {
   async function readInitial(signal) {
     const desired = linkedTable()
     const own = await readView({ id: '', snapshot: true }, signal)
-    if (own.table_id || !desired) return own
+    if (own.table_id) {
+      if (desired && desired !== own.table_id) notice.value = `已返回你入座的 ${own.table_id} 号牌桌。`
+      return own
+    }
+    if (!desired) return own
     try {
       return await readView({ id: desired, since: 0 }, signal)
     } catch (error) {
@@ -173,10 +227,13 @@ export function useMahjong() {
     return true
   }
 
-  function schedule(delay = document.hidden ? 2500 : 650) {
+  function schedule(delay) {
+    const current = view.value
+    const prehand = current?.prehand && current.prehand.hand_id !== current.hand?.hand_id
+    const interval = document.hidden ? 2500 : prehand ? 200 : 650
     clearTimeout(timer)
     if (!stopped && session.value && !busy.value && !view.value?.table_ended) {
-      timer = setTimeout(poll, delay)
+      timer = setTimeout(poll, delay ?? interval)
     }
   }
 
@@ -194,11 +251,15 @@ export function useMahjong() {
         next = await readView({ id: next.table_id, snapshot: true }, controller.signal)
       }
       if (mark !== epoch || controller.signal.aborted) return
-      if (previous?.my_seat >= 0 && next.my_seat < 0 && !next.table_ended) {
+      const previousSeat = previous?.seats?.[previous.my_seat]
+      const left = previous?.my_seat >= 0 && next.my_seat < 0
+      const closedAfterLeaving = previousSeat?.pending_leave && next.table_ended
+      const settled = next.hand?.settlement || next.events?.some((event) => event.kind === 27)
+      if (closedAfterLeaving || (left && !next.table_ended && !settled)) {
         next = await readView({ id: '', snapshot: true }, controller.signal)
       }
       if (mark !== epoch || controller.signal.aborted) return
-      accept(next, { quiet: connection.value !== 'online' })
+      accept(next, { quiet: connection.value !== 'online', readEvents: true })
       await refreshTables(controller.signal)
     } catch (error) {
       if (mark !== epoch || controller.signal.aborted || handleSessionError(error)) return
@@ -206,7 +267,7 @@ export function useMahjong() {
         try {
           const next = await readView({ id: '', snapshot: true }, controller.signal)
           if (mark !== epoch || controller.signal.aborted) return
-          accept(next, { quiet: true })
+          accept(next, { quiet: true, readEvents: true })
           notice.value = error.message
           await refreshTables(controller.signal, true)
         } catch (refreshError) {
@@ -226,6 +287,7 @@ export function useMahjong() {
   async function mutate(task) {
     if (busy.value) return false
     unlockSound()
+    audio.effect('click')
     busy.value = true
     notice.value = ''
     stopPoll()
@@ -238,7 +300,7 @@ export function useMahjong() {
       return false
     } finally {
       busy.value = false
-      schedule()
+      schedule(0)
     }
   }
 
@@ -253,17 +315,10 @@ export function useMahjong() {
       }
       session.value = { token: data.token, userId: data.user_id, nickname: fields.nickname, avatar: data.avatar }
       localStorage.setItem(SESSION_KEY, JSON.stringify(session.value))
-      if (data.view.table_id || !linkedTable()) {
-        accept(data.view, { quiet: true })
-      } else {
-        try {
-          accept(await readInitial(), { quiet: true })
-        } catch (error) {
-          if (error.code === 10005) throw error
-          connection.value = 'retrying'
-        }
+      const desired = linkedTable()
+      if (data.view && (!desired || desired === data.view.table_id)) {
+        accept(data.view, { quiet: true, readEvents: true })
       }
-      if (!tableId.value) await refreshTables(undefined, true).catch(() => {})
     })
   }
 
@@ -316,7 +371,7 @@ export function useMahjong() {
       const data = await api('/tables', {
         token: session.value.token, body: { bot_count: botCount },
       })
-      accept(data.view)
+      accept(data.view, { readEvents: true })
       if (botCount && !data.view.config?.enable_bots) notice.value = '当前服务未启用机器人，已创建普通牌桌。'
     })
   }
@@ -324,8 +379,21 @@ export function useMahjong() {
   function observe(id) {
     return mutate(async () => {
       const next = await readView({ id, since: 0 })
+      accept(next, { quiet: true, readEvents: true })
+    })
+  }
+
+  function setSpectatorSeat(seat) {
+    if (view.value?.my_seat >= 0 || !tableId.value || view.value?.table_ended) return
+    return mutate(async () => {
+      const next = await readView({ perspective: seat, snapshot: true })
       accept(next, { quiet: true })
-      if (!tableId.value) await refreshTables(undefined, true).catch(() => {})
+      spectatorPreference = { table: next.table_id, user: session.value.userId, seat: next.spectator_seat_index }
+      try {
+        sessionStorage.setItem(PERSPECTIVE_KEY, JSON.stringify(spectatorPreference))
+      } catch {
+        // The current view still works when session storage is unavailable.
+      }
     })
   }
 
@@ -333,35 +401,24 @@ export function useMahjong() {
     return mutate(async () => {
       const current = view.value
       const id = fields.table_id || current?.table_id || ''
+      const target = id === current?.table_id ? current : await readView({ id, snapshot: true })
       const body = {
-        seq: id === current?.table_id ? current.next_command_seq : 1,
+        seq: target.next_command_seq,
         kind,
         ...(id ? { table_id: id } : {}),
         ...fields,
       }
-      let failure
       try {
         const data = await api('/commands', { token: session.value.token, body })
-        accept(data.result?.view)
-      } catch (error) {
-        if (error.code === 10005) throw error
-        failure = error
-        accept(error.response?.result?.view)
-      }
-      if (!view.value?.table_ended) {
-        const leaveCompleted = kind === COMMAND.LEAVE && !failure && view.value?.my_seat < 0
-        try {
-          accept(await readView({
-            id: leaveCompleted ? '' : tableId.value,
-            since: !leaveCompleted && current?.table_id === tableId.value ? current.seq : 0,
-          }))
-          if (!tableId.value) await refreshTables(undefined, true)
-        } catch (error) {
-          if (error.code === 10005) throw error
-          connection.value = 'retrying'
+        const next = data.result?.view
+        accept(next)
+        if (kind === COMMAND.LEAVE && next && (next.table_ended || next.my_seat < 0)) {
+          accept({ table_id: '', my_seat: -1, seq: 0, seats: [], events: [] }, { quiet: true, readEvents: true })
         }
+      } catch (error) {
+        accept(error.response?.result?.view)
+        throw error
       }
-      if (failure) throw failure
     })
   }
 
@@ -402,11 +459,12 @@ export function useMahjong() {
     stopped = true
     stopPoll()
     avatarController?.abort()
+    audio.destroy()
     document.removeEventListener('visibilitychange', visibilityChanged)
   })
 
   return {
-    session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, sound,
-    authenticate, logout, loadAvatar, saveAvatar, createTable, observe, command, accountData, botProfiles, unlockSound, toggleSound,
+    session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, sound, audioSettings,
+    authenticate, logout, loadAvatar, saveAvatar, createTable, observe, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
   }
 }

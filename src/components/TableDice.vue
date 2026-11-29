@@ -175,7 +175,7 @@ onBeforeUnmount(stopSettling)
 
 .dice-caption {
   color: #f8eccc;
-  font-size: 12px;
+  font-size: calc(12px + var(--table-font-increase, 0px));
   font-weight: 750;
   line-height: 1.35;
   text-align: center;

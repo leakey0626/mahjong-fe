@@ -176,7 +176,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   border-radius: 6px;
   background: #163a2dd9;
   color: #e9dec2;
-  font-size: 11px;
+  font-size: calc(11px + var(--table-font-increase, 0px));
   white-space: nowrap;
 }
 
@@ -203,7 +203,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 }
 
 .discard-lane-recent { border-color: #d4bd8780; background: #2c413039; }
-.discard-owner { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; }
+.discard-owner { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: calc(11px + var(--table-font-increase, 0px)); }
 .discard-direction { flex: none; width: 12px; color: #e7d6a4; text-align: center; }
 .discard-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discard-lane-recent .discard-owner { color: #fae8b8; font-weight: 750; }
@@ -225,7 +225,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 
 .discard-tiles:focus-visible { outline: 1px solid #f8dfa6; outline-offset: -1px; }
 .discard-latest-tile { outline: 2px solid #efcc7a; animation: discard-in .25s ease-out both; }
-.discard-empty { color: #c3cdb7; font-size: 11px; }
+.discard-empty { color: #c3cdb7; font-size: calc(11px + var(--table-font-increase, 0px)); }
 
 @keyframes discard-in { from { opacity: .5; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
@@ -238,7 +238,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .discard-header { display: grid; justify-items: center; grid-area: center; justify-self: center; }
   .discard-lanes { grid-area: river; justify-self: center; }
   .discard-lane { grid-template-columns: minmax(0, 48px) minmax(0, 1fr); gap: 1px; padding-inline: 3px 1px; }
-  .discard-owner { gap: 2px; font-size: 10px; }
+  .discard-owner { gap: 2px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .discard-direction { width: 10px; }
   .discard-tiles { gap: 1px; }
 }
@@ -248,10 +248,10 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .discard-header { display: contents; }
   .table-readout { grid-area: wall; justify-self: end; }
   .discard-recent { grid-area: recent; justify-items: start; min-height: 0; }
-  .discard-recent-note { --tile-width: 20px; min-height: 24px; padding: 1px 4px; font-size: 10px; }
+  .discard-recent-note { --tile-width: 20px; min-height: 24px; padding: 1px 4px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .discard-lanes { grid-area: river; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .discard-lane { grid-template-columns: minmax(0, 44px) minmax(0, 1fr); gap: 2px; padding-inline: 3px 1px; }
-  .discard-owner { gap: 2px; font-size: 10px; }
+  .discard-owner { gap: 2px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .discard-direction { width: 10px; }
   .discard-tiles { gap: 1px; min-height: calc(var(--river-tile-width) / .76 + 4px); padding: 2px; }
 }

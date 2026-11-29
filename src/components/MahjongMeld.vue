@@ -17,7 +17,7 @@ const kind = computed(() => props.meld.kind ?? props.meld.Kind)
 const tiles = computed(() => props.meld.tiles ?? props.meld.Tiles ?? [])
 const relativeSeat = computed(() => {
   const fromSeat = props.meld.from_seat ?? props.meld.FromSeat
-  if (kind.value === 3 || !Number.isInteger(fromSeat) || fromSeat < 0 || fromSeat > 3) return 0
+  if ((kind.value !== 2 && kind.value !== 4) || !Number.isInteger(fromSeat) || fromSeat < 0 || fromSeat > 3) return 0
   return (fromSeat - props.ownerSeat + 4) % 4
 })
 const source = computed(() => sources[relativeSeat.value])
@@ -89,7 +89,7 @@ const label = computed(() => kinds[kind.value] || '副露')
   border-radius: 4px;
   background: #1c4335;
   color: #f5e8c6;
-  font-size: 10px;
+  font-size: calc(10px + var(--table-font-increase, 0px));
   font-weight: 750;
   line-height: 1.15;
   white-space: nowrap;

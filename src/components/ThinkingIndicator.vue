@@ -16,7 +16,7 @@
   border: 1px solid #dac78c60;
   border-radius: 6px;
   background: #183e30c4;
-  font-size: 11px;
+  font-size: calc(11px + var(--table-font-increase, 0px));
   font-weight: 700;
   line-height: 1.3;
   white-space: nowrap;

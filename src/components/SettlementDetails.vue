@@ -37,7 +37,7 @@ defineProps({
 .settlement-list { display: grid; gap: .65rem; }
 .settlement-entry { display: grid; gap: .4rem; padding: .75rem; border: 1px solid var(--line, #d7c7ad); border-radius: 12px; }
 .settlement-line { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
-.settlement-items { display: flex; flex-wrap: wrap; gap: .35rem .75rem; font-size: .85rem; }
+.settlement-items { display: flex; flex-wrap: wrap; gap: .35rem .75rem; font-size: calc(.85rem + var(--table-font-increase, 0px)); }
 .settlement-items span { color: var(--muted, #625747); }
 .settlement-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 </style>

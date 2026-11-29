@@ -141,10 +141,11 @@ function toggleExchange(entry) {
 async function toggleZoom() {
   expanded.value = !expanded.value
   await nextTick()
-  if (expanded.value) viewport.value?.scrollIntoView({ block: 'nearest' })
-  if (selectedId.value !== null) {
-    showCell(grid.value?.querySelector(`[data-hand-cell="${cells.value.findIndex((entry) => entry?.id === selectedId.value)}"]`))
-  }
+  if (!expanded.value) return
+
+  const selectedCell = cells.value.findIndex((entry) => entry?.id === selectedId.value)
+  viewport.value?.scrollIntoView({ block: 'nearest' })
+  showCell(grid.value?.querySelector(`[data-hand-cell="${selectedCell < 0 ? activeCell.value : selectedCell}"]`))
 }
 
 function scrollToSide(side) {
@@ -158,6 +159,8 @@ function showCell(cell) {
   const windowBounds = scroller.getBoundingClientRect()
   if (bounds.left < windowBounds.left) scroller.scrollLeft -= windowBounds.left - bounds.left
   if (bounds.right > windowBounds.right) scroller.scrollLeft += bounds.right - windowBounds.right
+  if (bounds.top < windowBounds.top) scroller.scrollTop -= windowBounds.top - bounds.top
+  if (bounds.bottom > windowBounds.bottom) scroller.scrollTop += bounds.bottom - windowBounds.bottom
 }
 
 function selectEntry(entry) {
@@ -293,7 +296,7 @@ function pointerTarget(x, y) {
   const visible = scroller.getBoundingClientRect()
   const area = board.getBoundingClientRect()
   if (x < Math.max(visible.left, area.left) || x >= Math.min(visible.right, area.right)
-    || y < area.top || y >= area.bottom) return -1
+    || y < Math.max(visible.top, area.top) || y >= Math.min(visible.bottom, area.bottom)) return -1
 
   const { width } = cell.getBoundingClientRect()
   const columnStep = (area.width - width) / (HAND_COLUMNS - 1)
@@ -316,9 +319,15 @@ function scrollWithDrag() {
     const edge = 28
     const left = Math.max(0, bounds.left + edge - active.x)
     const right = Math.max(0, active.x - bounds.right + edge)
-    const before = scroller.scrollLeft
+    const top = Math.max(0, bounds.top + edge - active.y)
+    const bottom = Math.max(0, active.y - bounds.bottom + edge)
+    const beforeX = scroller.scrollLeft
+    const beforeY = scroller.scrollTop
     scroller.scrollLeft += (right - left) * .4
-    if (scroller.scrollLeft !== before) drag.value = { ...active, target: pointerTarget(active.x, active.y) }
+    scroller.scrollTop += (bottom - top) * .4
+    if (scroller.scrollLeft !== beforeX || scroller.scrollTop !== beforeY) {
+      drag.value = { ...active, target: pointerTarget(active.x, active.y) }
+    }
   }
   scrollFrame = requestAnimationFrame(scrollWithDrag)
 }
@@ -481,18 +490,18 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 .hand-scroll-tools {
   margin-bottom: 4px;
   color: var(--hand-muted, #d8cbac);
-  font-size: 12px;
+  font-size: calc(12px + var(--table-font-increase, 0px));
   text-align: center;
 }
 
 .hand-heading strong {
-  font-size: 13px;
+  font-size: calc(13px + var(--table-font-increase, 0px));
   white-space: nowrap;
 }
 
 .hand-instruction {
   color: var(--hand-muted, #d8cbac);
-  font-size: 11px;
+  font-size: calc(11px + var(--table-font-increase, 0px));
   line-height: 1.25;
 }
 
@@ -505,7 +514,7 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
   color: inherit;
   background: rgb(23 18 10 / 35%);
   font: inherit;
-  font-size: 11px;
+  font-size: calc(11px + var(--table-font-increase, 0px));
   font-weight: 700;
   line-height: 1.35;
   white-space: nowrap;
@@ -676,11 +685,11 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
   }
 
   .hand-heading strong {
-    font-size: 12px;
+    font-size: calc(12px + var(--table-font-increase, 0px));
   }
 
   .hand-instruction {
-    font-size: 10px;
+    font-size: calc(10px + var(--table-font-increase, 0px));
   }
 }
 
@@ -707,8 +716,8 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
   .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 2px; display: contents; }
   .hand-heading { grid-area: hand-heading; margin: 0; gap: 4px 8px; }
   .hand-heading-text { column-gap: 6px; }
-  .hand-heading strong { font-size: 12px; }
-  .hand-instruction { font-size: 10px; }
+  .hand-heading strong { font-size: calc(12px + var(--table-font-increase, 0px)); }
+  .hand-instruction { font-size: calc(10px + var(--table-font-increase, 0px)); }
   .hand-tool { min-height: 32px; padding-inline: 6px; }
   .hand-scroll-tools { grid-area: hand-zoom-tools; margin: 3px 0 0; }
   .hand-viewport { grid-area: hand-tiles; margin-top: 2px; }
@@ -716,13 +725,27 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 }
 
 @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .hand-matrix:not(.hand-expanded) .hand-zoom { display: inline-block; }
+  .hand-expanded :is(.hand-instruction, .hand-scroll-tools > span) { display: none; }
+  .hand-expanded .hand-scroll-tools { margin: 0 0 0 4px; }
+
   .hand-viewport {
     /* Size the occupied rows from the space left inside the table. */
     --empty-rows-height: calc((3 - var(--occupied-rows)) * var(--empty-hand-row-height));
     --fitted-tile-width: max(16px, calc((100cqh - var(--hand-layout-reserve, 102px) - var(--empty-rows-height)) * .76 / var(--occupied-rows)));
-    --hand-zoom-tile: min(44px, var(--fitted-tile-width));
     justify-self: center;
     inline-size: min(100%, calc(14 * var(--fitted-tile-width) + 13 * var(--hand-column-gap)));
+  }
+
+  .hand-expanded .hand-viewport {
+    inline-size: 100%;
+    max-block-size: max(66px, calc(100cqh - var(--hand-layout-reserve, 102px)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .hand-expanded .hand-row {
+    --hand-zoom-tile: max(44px, calc(min(var(--fitted-tile-width), (100cqw - 13 * var(--hand-column-gap)) / 14) * 1.2));
   }
 }
 </style>

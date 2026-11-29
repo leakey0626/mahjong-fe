@@ -23,6 +23,7 @@ const messages = {
 }
 
 const detailedMessages = new Map([
+  ['avatar gift is on cooldown', '互动冷却中，请稍后再试'],
   ['settlement is being persisted', '本手正在结算，请稍后再开局'],
   ['invalid invite code', '邀请码有误'],
   ['only seated players can manage bots', '请先入座再操作机器人'],

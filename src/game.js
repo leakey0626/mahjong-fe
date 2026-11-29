@@ -2,7 +2,7 @@ export const SUITS = ['万', '条', '筒']
 
 export const COMMAND = {
   JOIN: 1, LEAVE: 2, READY: 3, DINGQUE: 4, DISCARD: 5, CLOSE: 6,
-  ADD_BOT: 7, REMOVE_BOT: 8, CLAIM: 9, PASS: 10, ROLL_DICE: 11, EXCHANGE: 12,
+  ADD_BOT: 7, REMOVE_BOT: 8, CLAIM: 9, PASS: 10, ROLL_DICE: 11, EXCHANGE: 12, INTERACT: 13,
 }
 
 export const PHASE = { DINGQUE: 1, PLAYING: 2, CLAIMING: 3, ENDED: 4, EXCHANGE: 5 }
@@ -45,9 +45,9 @@ export function playerName(seats, index) {
   return seats.find((seat) => seat.seat_index === index)?.nickname || `${index + 1} 号位`
 }
 
-export function describeEvent(event, seats) {
+export function describeEvent(event, nickname) {
   const p = event.payload
-  const name = playerName(seats, p?.seat_index)
+  const name = nickname || `${p?.seat_index + 1} 号位`
   switch (event.kind) {
     case 1: return '牌桌已创建'
     case 2: return `${name}入座`

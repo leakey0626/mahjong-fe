@@ -9,6 +9,7 @@ const props = defineProps({
 
 const numerals = ['','一','二','三','四','五','六','七','八','九']
 const suits = ['', '万', '条', '筒']
+const circleSizes = [0, 62, 40, 35, 32, 30, 28, 26, 25, 24]
 const circleFaces = [
   [],
   [[50, 50]],
@@ -30,7 +31,8 @@ const bambooFaces = [
   [[23, 21], [77, 21], [50, 50], [23, 79], [77, 79]],
   [[19, 27], [50, 27], [81, 27], [19, 73], [50, 73], [81, 73]],
   [[50, 13], [19, 45], [50, 45], [81, 45], [19, 80], [50, 80], [81, 80]],
-  [[13, 26], [38, 26], [62, 26], [87, 26], [13, 74], [38, 74], [62, 74], [87, 74]],
+  // Opposing W and M shapes distinguish eight bamboo from the straight rows on the other tiles.
+  [[15, 26, -23], [38, 26, 23], [62, 26, -23], [85, 26, 23], [15, 74, 23], [38, 74, -23], [62, 74, 23], [85, 74, -23]],
   [[20, 17], [50, 17], [80, 17], [20, 50], [50, 50], [80, 50], [20, 83], [50, 83], [80, 83]],
 ]
 
@@ -58,6 +60,7 @@ function markColor(index) {
     :class="[`tile-${size}`, { 'tile-back': face === '牌背' }]"
     :data-suit="suit || undefined"
     :data-rank="rank || undefined"
+    :style="suit === 3 ? { '--circle-size': `${circleSizes[rank]}%` } : undefined"
     role="img"
     :aria-label="face"
   >
@@ -71,11 +74,11 @@ function markColor(index) {
     </span>
     <span v-else class="tile-marks" aria-hidden="true">
       <i
-        v-for="([x, y], index) in marks"
+        v-for="([x, y, angle], index) in marks"
         :key="index"
         class="tile-mark"
         :class="[suit === 2 ? 'tile-bamboo' : 'tile-circle', `tile-ink-${markColor(index)}`]"
-        :style="{ left: `${x}%`, top: `${y}%` }"
+        :style="{ left: `${x}%`, top: `${y}%`, '--mark-tilt': angle ? `${angle}deg` : undefined }"
       ></i>
     </span>
   </span>
@@ -129,7 +132,7 @@ function markColor(index) {
 .tile-mark {
   position: absolute;
   display: block;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(var(--mark-tilt, 0deg));
 }
 
 .tile-ink-green { --ink: #287154; --ink-dark: #15503e; }
@@ -137,26 +140,26 @@ function markColor(index) {
 .tile-ink-blue { --ink: #3c5d83; --ink-dark: #27436a; }
 
 .tile-circle {
-  width: 27%;
+  width: var(--circle-size);
   aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(circle, var(--ink-dark) 0 19%, #faf3dd 23% 33%, var(--ink) 38% 61%, var(--ink-dark) 65% 78%, transparent 81%);
 }
 
 [data-rank='1'] .tile-circle {
-  width: 62%;
   background: repeating-radial-gradient(circle, #b74738 0 12%, #efe1c8 13% 18%, #327453 19% 26%, #efe1c8 27% 31%, #b74738 32% 40%, #efe1c8 41% 48%);
   border: 1px solid #a6352d;
 }
 
 .tile-bamboo {
-  width: 14%;
+  width: 19%;
   height: 35%;
   border-radius: 35%;
-  background: repeating-linear-gradient(to bottom, var(--ink-dark) 0 17%, var(--ink) 18% 49%, #eddcbb 50% 57%, var(--ink) 58% 83%, var(--ink-dark) 84% 100%);
+  background: linear-gradient(to bottom, var(--ink-dark) 0 17%, var(--ink) 18% 47%, #eddcbb 48% 55%, var(--ink) 56% 83%, var(--ink-dark) 84% 100%);
 }
 
-[data-rank='7'] .tile-bamboo, [data-rank='9'] .tile-bamboo { height: 27%; }
+[data-rank='7'] .tile-bamboo, [data-rank='8'] .tile-bamboo, [data-rank='9'] .tile-bamboo { height: 27%; }
+[data-rank='8'] .tile-bamboo { width: 16%; }
 
 .tile-bird { position: absolute; inset: 13% 12%; }
 .tile-bird i { position: absolute; display: block; }
