@@ -496,7 +496,23 @@ function stopPointer(event) {
   background: rgb(22 65 44 / 20%);
 }
 
-.hand-cell.is-selected:not(.is-source)::after,
+.hand-cell.is-selected:not(.is-source) {
+  z-index: 3;
+  filter: drop-shadow(0 5px 4px rgb(8 32 20 / 45%));
+  transform: translateY(calc(var(--hand-lift, 15%) * -1));
+  transition: transform 120ms ease-out;
+}
+
+.hand-cell.is-selected:not(.is-source)::after {
+  position: absolute;
+  inset: -1px;
+  border: 2px solid #3ee67e;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px rgb(8 48 27 / 55%), 0 0 10px rgb(62 230 126 / 75%);
+  content: '';
+  pointer-events: none;
+}
+
 .hand-cell.is-target::after,
 .hand-cell:focus-visible::after {
   position: absolute;
