@@ -109,6 +109,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
         v-for="group in groups"
         :key="group.index"
         class="discard-lane"
+        :data-position="group.position"
         :class="{ 'discard-lane-recent': latest?.group.index === group.index && !claim?.rob_kong }"
       >
         <span class="discard-owner" :title="group.name || directions[group.position].label" aria-hidden="true">
@@ -189,7 +190,13 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 .discard-recent-claim { border-color: #ecc57f; color: #ffda94; box-shadow: 0 0 9px #eed08a2b; }
 .discard-recent-empty { border-color: transparent; background: transparent; color: #e2e8cf; }
 
-.discard-lanes { display: grid; gap: 2px; width: 100%; min-width: 0; }
+.discard-lanes {
+  display: grid;
+  grid-template-areas: 'north' 'west' 'east' 'south';
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
 
 .discard-lane {
   display: grid;
@@ -205,6 +212,10 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 }
 
 .discard-lane-recent { border-color: #d4bd8780; background: #2c413039; }
+.discard-lane[data-position='north'] { grid-area: north; }
+.discard-lane[data-position='west'] { grid-area: west; }
+.discard-lane[data-position='east'] { grid-area: east; }
+.discard-lane[data-position='south'] { grid-area: south; }
 .discard-owner { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: calc(11px + var(--table-font-increase, 0px)); }
 .discard-direction { flex: none; width: 12px; color: #e7d6a4; text-align: center; }
 .discard-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -236,7 +247,10 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 }
 
 @media (min-width: 571px) and (max-height: 680px) {
-  .discard-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discard-lanes {
+    grid-template-areas: 'north east' 'west south';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .discard-lane { grid-template-columns: minmax(0, 54px) minmax(0, 1fr); }
 }
 
@@ -250,8 +264,22 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .discard-tiles { gap: 1px; }
 }
 
-@media (max-width: 570px) and (max-height: 650px) and (orientation: portrait) {
-  .discard-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 570px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
+  .discard-lanes {
+    grid-template-areas: 'north north' 'west east' 'south south';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .discard-lane:is([data-position='north'], [data-position='south']) {
+    justify-self: center;
+    width: 76%;
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape), (orientation: landscape) and (max-height: 520px) {
+  .discard-lanes {
+    grid-template-areas: 'west north' 'south east';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
@@ -260,7 +288,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .table-readout { grid-area: wall; justify-self: end; }
   .discard-recent { grid-area: recent; justify-items: start; min-height: 0; }
   .discard-recent-note { --tile-width: 20px; min-height: 24px; padding: 1px 4px; font-size: calc(10px + var(--table-font-increase, 0px)); }
-  .discard-lanes { grid-area: river; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discard-lanes { grid-area: river; }
   .discard-lane { grid-template-columns: minmax(0, 44px) minmax(0, 1fr); gap: 2px; padding-inline: 3px 1px; }
   .discard-owner { gap: 2px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .discard-direction { width: 10px; }

@@ -7,6 +7,12 @@ const SESSION_KEY = 'mahjong-session'
 const PERSPECTIVE_KEY = 'mahjong-spectator'
 const soundFiles = { 20: 'deal', 25: 'action' }
 const SEAT_ACTION_DURATION = 1650
+const meldActions = { 1: 'pong', 2: 'kong', 3: 'kong', 4: 'kong' }
+
+function seatActionType(event) {
+  if (event.kind === 31) return meldActions[event.payload?.kind]
+  if (event.kind === 32) return 'win'
+}
 
 function storedSession() {
   try {
@@ -99,9 +105,8 @@ export function useMahjong() {
     seatActions.value = {}
   }
 
-  function showSeatAction(event) {
-    const { seat_index: seat, kind } = event.payload
-    const action = event.kind === 32 ? 'win' : kind === 1 ? 'pong' : 'kong'
+  function showSeatAction(event, action) {
+    const { seat_index: seat } = event.payload
     seatActions.value[seat] = { seq: event.seq, action }
     clearTimeout(seatActionTimers.get(seat))
     seatActionTimers.set(seat, setTimeout(() => {
@@ -158,7 +163,9 @@ export function useMahjong() {
       const index = event.payload?.seat_index
       const userId = event.payload?.user_id || occupants[index]
       const text = describeEvent(event, activityNames.get(userId))
-      if (text && !known.has(event.seq)) entries.push({ seq: event.seq, at: event.at, kind: event.kind, text })
+      if (text && !known.has(event.seq)) {
+        entries.push({ seq: event.seq, at: event.at, kind: event.kind, text, action: seatActionType(event) })
+      }
       if (event.kind === 2) occupants[index] = null
       if (event.kind === 4) occupants[index] = userId
     }
@@ -170,11 +177,15 @@ export function useMahjong() {
     for (const event of recentSounds) heardEvents.add(event.seq)
     while (heardEvents.size > 128) heardEvents.delete(heardEvents.values().next().value)
     if (!quiet && !resetHistory) {
-      const seatEvents = recentSounds.filter((event) => (event.kind === 31 || event.kind === 32)
-        && event.payload?.hand_id === next.hand?.hand_id)
-      for (const event of seatEvents) showSeatAction(event)
-      const meld = seatEvents.some((event) => event.kind === 31)
-      const win = seatEvents.some((event) => event.kind === 32)
+      let meld = false
+      let win = false
+      for (const event of recentSounds) {
+        const action = seatActionType(event)
+        if (!action || event.payload?.hand_id !== next.hand?.hand_id) continue
+        showSeatAction(event, action)
+        if (action === 'win') win = true
+        else meld = true
+      }
       const myTurn = recentSounds.some((event) => event.kind === 26 && event.payload?.seat_index === next.my_seat)
       const latestSound = recentSounds.findLast((event) => soundFiles[event.kind])
       if (meld) audio.effect('meld')

@@ -340,10 +340,6 @@ function stopPointer(event) {
 <template>
   <section class="hand-matrix" :style="{ '--occupied-rows': occupiedRows }" role="region" aria-label="我的手牌">
     <div class="hand-heading">
-      <div class="hand-heading-text">
-        <strong>我的手牌</strong>
-        <span class="hand-instruction">{{ exchangeActive ? '点选三张同花色的牌' : '拖动插入，或点选后移至空位' }}</span>
-      </div>
       <button class="hand-tool" type="button" :disabled="disabled || !tiles?.length" @click="sortTiles">
         一键理牌
       </button>
@@ -424,29 +420,8 @@ function stopPointer(event) {
 
 .hand-heading {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
+  justify-content: flex-end;
   margin-bottom: 7px;
-}
-
-.hand-heading-text {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  min-width: 0;
-}
-
-.hand-heading strong {
-  font-size: calc(13px + var(--table-font-increase, 0px));
-  white-space: nowrap;
-}
-
-.hand-instruction {
-  color: var(--hand-muted, #d8cbac);
-  font-size: calc(11px + var(--table-font-increase, 0px));
-  line-height: 1.25;
 }
 
 .hand-tool {
@@ -595,24 +570,6 @@ function stopPointer(event) {
   white-space: nowrap;
 }
 
-@media (max-width: 440px) {
-  .hand-heading {
-    gap: 6px;
-  }
-
-  .hand-heading-text {
-    column-gap: 6px;
-  }
-
-  .hand-heading strong {
-    font-size: calc(12px + var(--table-font-increase, 0px));
-  }
-
-  .hand-instruction {
-    font-size: calc(10px + var(--table-font-increase, 0px));
-  }
-}
-
 @media (max-width: 570px) {
   .hand-tool { min-height: 44px; padding-inline: 7px; }
 }
@@ -639,10 +596,7 @@ function stopPointer(event) {
 
 @media (min-width: 571px) and (max-height: 800px), (orientation: landscape) and (max-height: 520px), (max-width: 570px) and (max-height: 650px) {
   .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 2px; display: contents; }
-  .hand-heading { grid-area: hand-heading; margin: 0; gap: 4px 8px; }
-  .hand-heading-text { column-gap: 6px; }
-  .hand-heading strong { font-size: calc(12px + var(--table-font-increase, 0px)); }
-  .hand-instruction { font-size: calc(10px + var(--table-font-increase, 0px)); }
+  .hand-heading { grid-area: hand-heading; margin: 0; }
   .hand-tool { min-height: 32px; padding-inline: 6px; }
   .hand-viewport {
     grid-area: hand-tiles;
@@ -650,10 +604,6 @@ function stopPointer(event) {
     width: min(100%, 14 * var(--hand-tile-cap, 42px) + 13 * var(--hand-column-gap));
     margin-top: 2px;
   }
-}
-
-@media (max-width: 570px) and (max-height: 650px) and (orientation: portrait) {
-  .hand-instruction { display: none; }
 }
 
 @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
@@ -664,7 +614,8 @@ function stopPointer(event) {
 }
 
 @media (orientation: landscape) and (max-height: 280px) {
-  .hand-matrix { --empty-hand-row-height: 10px; --hand-row-gap: 1px; }
+  .hand-matrix { --empty-hand-row-height: 6px; --hand-row-gap: 1px; --hand-tile-cap: 19px; }
+  .hand-tool { min-height: 28px; }
   .hand-viewport { margin-top: 0; }
 }
 </style>

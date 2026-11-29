@@ -45,6 +45,7 @@ const removeBotUserId = ref(null)
 const account = ref(null)
 const now = ref(Math.floor(Date.now() / 1000))
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' })
+const activityActionLabels = { pong: '碰', kong: '杠', win: '胡' }
 let clockTimer
 let botsController
 let modalRequest = 0
@@ -247,7 +248,7 @@ const dock = computed(() => {
   if (canDingque.value) return { title: '暗选缺门', text: '四家选定后，同时亮出缺门。' }
   if (phase.value === PHASE.DINGQUE) return { title: '缺门已选', text: '等待其他玩家选定后一起亮出。' }
   if (canRespond.value) return { title: claim.value.rob_kong ? '可以抢杠胡' : '请选择鸣牌', text: '' }
-  if (showThinking.value) return { title: '对局中', text: '可以继续整理手牌。' }
+  if (showThinking.value) return { title: '对局中' }
   if (myTurn.value) {
     const required = discardRequiredSuit.value ? `先打缺门的${SUITS[discardRequiredSuit.value - 1]}牌` : ''
     const text = selectedTile.value && !discardable(selectedTile.value)
@@ -255,7 +256,7 @@ const dock = computed(() => {
       : required || '双击手牌，或点选后点出牌。'
     return { title: '轮到你出牌', text }
   }
-  if (phase.value === PHASE.PLAYING) return { title: `等待 ${names.value[hand.value.acting_seat]} 出牌`, text: '可以继续整理你的手牌。' }
+  if (phase.value === PHASE.PLAYING) return { title: `等待 ${names.value[hand.value.acting_seat]} 出牌` }
   const readiness = `${readyCount.value}/4 位玩家已准备`
   return {
     title: mySeatView.value?.ready ? '已准备' : '准备开局',
@@ -515,12 +516,9 @@ onUnmounted(() => {
     </header>
 
     <main class="app-layout">
-      <section class="game-column" aria-label="麻将牌桌">
+      <section class="game-column" :class="{ 'game-column-table': tableId }" aria-label="麻将牌桌">
         <div class="table-topline">
-          <div class="table-heading">
-            <h2>{{ tableId ? '四人牌桌' : '麻将大厅' }}</h2>
-            <span v-if="tableId" class="table-id" :title="tableId">{{ tableId }}</span>
-          </div>
+          <h2 v-if="!tableId">麻将大厅</h2>
           <div class="table-tools">
             <ThinkingIndicator v-if="showThinking" />
             <span v-else class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
@@ -737,7 +735,7 @@ onUnmounted(() => {
               </div>
               <button type="button" class="button quiet" :disabled="busy" @click="logout">退出</button>
             </div>
-            <div v-if="seated && !ended" class="profile-actions">
+            <div v-if="seated && !ended && (!pendingLeave || isHost)" class="profile-actions">
               <button v-if="!pendingLeave" type="button" class="button quiet" :disabled="!enabled" @click="openModal('leave')">离座</button>
               <button v-if="isHost" type="button" class="button danger" :disabled="!enabled" @click="openModal('close')">收桌</button>
             </div>
@@ -784,9 +782,10 @@ onUnmounted(() => {
           <section v-if="tableId" class="panel activity-panel" aria-labelledby="activity-title">
             <div class="panel-header"><h2 id="activity-title">对局动态</h2></div>
             <ul v-if="activity.length" class="activity-list">
-              <li v-for="entry in activity" :key="entry.seq">
-                <span class="activity-marker" :class="{ 'activity-highlight': entry.kind === 32 || entry.kind === 27 }"></span>
-                <span>{{ entry.text }}</span>
+              <li v-for="entry in activity" :key="entry.seq" :data-action="entry.action">
+                <span v-if="entry.action" class="activity-action-label" aria-hidden="true">{{ activityActionLabels[entry.action] }}</span>
+                <span v-else class="activity-marker" :class="{ 'activity-highlight': entry.kind === 27 }" aria-hidden="true"></span>
+                <span class="activity-summary">{{ entry.text }}</span>
                 <time v-if="entry.at">{{ timeFormat.format(entry.at * 1000) }}</time>
               </li>
             </ul>

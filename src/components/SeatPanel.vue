@@ -91,11 +91,8 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
         </div>
         <div class="seat-data-line">
           <span v-if="!won || ended" :class="{ 'positive-score': seatScore > 0, 'negative-score': seatScore < 0 }" :aria-label="`积分 ${scoreText}`">{{ scoreText }}</span>
-          <span v-if="won" class="seat-state seat-win-label" :title="`${winSource}${winLabel}`">
-            <span v-if="winSource" class="seat-win-source">{{ winSource }}</span>{{ winLabel }}
-          </span>
-          <span v-else-if="ended && player" class="seat-state">未胡</span>
-          <span v-else-if="isDealer" class="seat-state is-gold">庄</span>
+          <span v-if="!won && ended && player" class="seat-state">未胡</span>
+          <span v-else-if="!won && isDealer" class="seat-state is-gold">庄</span>
           <span v-if="hasDingque && suitNames[dingqueSuit]" class="seat-state" :data-suit="dingqueSuit">缺{{ suitNames[dingqueSuit] }}</span>
           <span v-else-if="hasDingque" class="seat-state">已选缺门</span>
         </div>
@@ -113,6 +110,14 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
     </button>
     <div v-else class="seat-plate seat-empty">
       <span class="seat-empty-mark" aria-hidden="true">{{ positions[position]?.slice(0, 1) }}</span><span>空位</span>
+    </div>
+    <div v-if="seated && won" class="seat-win">
+      <span class="seat-win-label" :title="`${winSource}${winLabel}`">
+        <span v-if="winSource" class="seat-win-source">{{ winSource }}</span>{{ winLabel }}
+      </span>
+      <div v-if="!ended && win?.tile" class="seat-win-tile" role="group" aria-label="胡牌">
+        <MahjongTile :tile="win.tile" size="mini" />
+      </div>
     </div>
     <span v-if="seated && ready !== null" class="seat-ready" :class="{ 'seat-ready-on': ready }">
       {{ ready ? '已准备' : '待准备' }}
@@ -134,9 +139,6 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
       <span v-else-if="!ended && !won && tileCount" class="seat-tile-stack" aria-hidden="true">
         <MahjongTile v-for="tile in tileCount" :key="tile" back size="mini" />
       </span>
-    </div>
-    <div v-if="seated && !ended && won && win?.tile" class="seat-win-tile" role="group" aria-label="胡牌">
-      <MahjongTile :tile="win.tile" size="mini" />
     </div>
     <div v-if="seated && melds.length && (ended || !won || self)" class="seat-melds" role="group" aria-label="副露">
       <MahjongMeld v-for="(meld, index) in melds" :key="index" :meld="meld" :owner-seat="seatIndex" />
@@ -262,8 +264,23 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
 .seat-tag { border-radius: 2px; padding: 2px 3px; background: #b3bc9d6b; color: #365345; }
 .seat-state { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 .seat-state.is-gold { color: #88541f; }
-.seat-win-label { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; align-items: center; padding: 2px 4px; border-radius: 3px; background: #805121; color: #fff7df; }
-.seat-win-source { overflow: hidden; max-width: 9em; text-overflow: ellipsis; }
+.seat-win { display: flex; align-items: flex-start; gap: 4px; min-width: 0; max-width: 100%; }
+.seat-win-label {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid #e1b46f;
+  border-radius: 5px;
+  background: #754925;
+  color: #fff1d4;
+  font-size: calc(10px + var(--table-font-increase, 0px));
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.seat-win-source { overflow: hidden; text-overflow: ellipsis; }
 .seat-state[data-suit='1'], .negative-score { color: #a04437; }
 .seat-state[data-suit='2'], .positive-score { color: #28704d; }
 .seat-state[data-suit='3'] { color: #3c5e83; }
@@ -312,13 +329,15 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
   white-space: nowrap;
   animation: seat-action-pop 1.65s ease-out both;
 }
-.seat-north .seat-action-text { top: calc(100% + 4px); bottom: auto; }
+.seat-panel.is-won { --seat-action-offset: calc(21px + var(--table-font-increase, 0px)); }
+.seat-panel.is-won:not(.is-finished) { --seat-action-offset: 30px; }
+.seat-north .seat-action-text { top: calc(100% + 4px + var(--seat-action-offset, 0px)); bottom: auto; }
 .seat-west .seat-action-text { top: 50%; left: calc(100% + 4px); bottom: auto; translate: 0 -50%; }
 .seat-east .seat-action-text { top: 50%; right: calc(100% + 4px); bottom: auto; left: auto; translate: 0 -50%; }
 .seat-action-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 570px) and (orientation: portrait) {
-  :is(.seat-west, .seat-east) .seat-action-text { top: calc(100% + 4px); right: auto; left: 50%; translate: -50% 0; }
+  :is(.seat-west, .seat-east) .seat-action-text { top: calc(100% + 4px + var(--seat-action-offset, 0px)); right: auto; left: 50%; translate: -50% 0; }
 }
 
 @keyframes seat-action-ring {
@@ -387,7 +406,14 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
 .seat-reveal-win { outline: 1px solid #f3ca78; }
 .seat-melds { --meld-tile-size: clamp(18px, 2.3vw, 27px); gap: 4px; align-items: flex-end; }
 .seat-west:not(.is-finished) .seat-melds, .seat-east:not(.is-finished) .seat-melds { --meld-tile-size: clamp(12px, 1.5vw, 19px); }
-.seat-win-tile { --tile-width: 24px; display: grid; place-items: center; padding: 2px; border: 1px solid #eccb82; border-radius: 5px; background: #4f4a31; }
+.seat-win-tile { --tile-width: 20px; display: grid; flex: none; place-items: center; padding: 1px; border: 1px solid #eccb82; border-radius: 4px; background: #4f4a31; }
+@media (max-height: 680px) {
+  .is-won:not(.is-finished) .seat-hand-display { display: none; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .seat-panel.is-won:not(.is-finished) { --seat-action-offset: 23px; }
+  .seat-win-tile { --tile-width: 15px; }
+}
 .seat-result { display: grid; justify-items: center; gap: 3px; max-width: 100%; color: #f9e8c5; text-align: center; }
 .seat-result:empty { display: none; }
 .seat-result-fan { color: #ffe0a1; font-size: calc(12px + var(--table-font-increase, 0px)); font-weight: 800; }
@@ -421,6 +447,14 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
   :is(.seat-west, .seat-east):not(.is-finished) .seat-plate { width: 100%; padding: 2px 3px; }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-melds { --meld-tile-size: clamp(12px, 1.8vw, 16px); }
   :is(.seat-north, .seat-south):not(.is-finished) .seat-melds { --meld-tile-size: clamp(17px, 2.8vw, 24px); }
-  .seat-south.is-self:not(.is-finished) { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 7px; }
+  .seat-south.is-self:not(.is-finished, .is-won) { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 7px; }
+  .seat-south.is-self.is-won:not(.is-finished) { align-items: flex-start; }
+}
+
+@media (orientation: landscape) and (max-height: 280px) {
+  .seat-panel { gap: 2px; }
+  .seat-plate { min-height: 26px; }
+  .seat-portrait, :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 20px; height: 20px; }
+  .seat-win-tile { padding: 0; border: 0; }
 }
 </style>

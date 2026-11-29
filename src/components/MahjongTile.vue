@@ -65,8 +65,8 @@ function markColor(index) {
     :aria-label="face"
   >
     <span v-if="face === '牌背'" class="tile-back-inlay" aria-hidden="true"></span>
-    <span v-else-if="suit === 1" class="tile-character" aria-hidden="true">
-      <span>{{ numerals[rank] }}</span><span>萬</span>
+    <span v-else-if="suit === 1" class="tile-wan" aria-hidden="true">
+      <span>{{ numerals[rank] }}</span><span class="tile-wan-suit">萬</span>
     </span>
     <span v-else-if="suit === 2 && rank === 1" class="tile-bird" aria-hidden="true">
       <i class="tile-bird-body"></i><i class="tile-bird-wing"></i><i class="tile-bird-head"></i>
@@ -86,10 +86,10 @@ function markColor(index) {
 
 <style scoped>
 @font-face {
-  font-family: 'Noto Sans TC';
-  src: url('/fonts/noto-sans-tc-black-wan.woff2') format('woff2');
+  font-family: 'LXGW WenKai TC';
+  src: url('/fonts/lxgw-wenkai-tc-bold-wan.woff2') format('woff2');
   font-style: normal;
-  font-weight: 900;
+  font-weight: 700;
   font-display: swap;
 }
 
@@ -110,27 +110,20 @@ function markColor(index) {
   border-radius: calc(var(--tile-width, var(--tile-default)) * .13);
   background: var(--tile-face-surface);
   box-shadow: inset 0 0 0 1px var(--tile-face-inlay), 0 1px 2px #14291a58;
-  color: #1d3030;
-  line-height: 1;
-  font-size: calc(var(--tile-width, var(--tile-default)) * .5);
 }
 
 .tile-hand { --tile-default: clamp(24px, 4vw, 52px); }
 .tile-mini { --tile-default: clamp(15px, 1.7vw, 23px); }
 
-.tile-character {
+.tile-wan {
   display: grid;
   justify-items: center;
-  align-content: center;
-  gap: .015em;
-  width: 100%;
-  height: 100%;
-  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
-  font-weight: 900;
-  line-height: 1;
+  color: #233a2d;
+  font: 700 calc(var(--tile-width, var(--tile-default)) * .49)/.99 'LXGW WenKai TC', 'Kaiti TC', KaiTi, serif;
 }
 
-.tile-character span:last-child { color: #ad342e; }
+.tile-wan > span { -webkit-text-stroke: .026em currentColor; }
+.tile-wan-suit { color: #a3312b; font-size: .9em; }
 
 .tile-marks {
   position: absolute;
