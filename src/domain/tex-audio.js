@@ -4,7 +4,10 @@ const LEVELS = { music: 0.5, effects: 0.58, voice: 0.9 };
 // 大厅曲母带比对局曲更响，沿用原电平，避免压过操作音效。
 const HOME_MUSIC_LEVEL = 0.32;
 const HOME_TRACK = `${AUDIO_ROOT}/bgm/home.mp3`;
-const GAME_TRACKS = ["01", "02", "03", "04", "05"].map((number) => `${AUDIO_ROOT}/bgm/game-${number}.mp3`);
+const GAME_TRACKS = [
+  "better-hand", "the-arena", "plague-wing", "bad-down-to-the-molten-core", "tavern-brawl",
+  "orsis", "ballroom-slink", "cantus", "twisted-path",
+].map((name) => `${AUDIO_ROOT}/bgm/game-${name}.mp3`);
 const EFFECTS = {
   click: "click.mp3", deal: "deal.mp3", action: "action.mp3", meld: "meld.mp3",
   win: "win-cheers.mp3", egg: "egg.mp3", flower: "flower.mp3", turn: "turn.mp3",
