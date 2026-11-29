@@ -558,6 +558,21 @@ input::placeholder { color: #8a7d6b; }
   .south-zone:has(.hand-area) > .seat-south { justify-self: start; }
 }
 
+@media (orientation: landscape) and (pointer: coarse) {
+  html.immersive-scroll #app {
+    position: sticky;
+    top: 0;
+  }
+
+  html.immersive-scroll .app-shell { min-height: 100dvh; }
+
+  html.immersive-scroll body::after {
+    content: '';
+    display: block;
+    height: 120px;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 520px) {
   .app-shell {
     padding: 0 max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
