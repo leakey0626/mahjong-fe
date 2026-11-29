@@ -22,6 +22,17 @@ const messages = {
   99999: '服务暂时不可用，请稍后再试',
 }
 
+const detailedMessages = new Map([
+  ['settlement is being persisted', '本手正在结算，请稍后再开局'],
+  ['invalid invite code', '邀请码有误'],
+  ['only seated players can manage bots', '请先入座再操作机器人'],
+  ['bot already seated', '这只机器人已经在牌桌上了'],
+  ['bot is not seated', '这只机器人已经离开牌桌'],
+  ['seat is not a bot', '该座位上没有机器人'],
+  ['bots are disabled', '这张牌桌未启用机器人'],
+  ['table is full', '牌桌已坐满'],
+])
+
 export class ApiError extends Error {
   constructor(code, message, response) {
     super(message)
@@ -58,9 +69,7 @@ export async function api(path, { token, body, signal, method = body === undefin
     }
     const { code, message } = data.base_resp
     if (code !== 0) {
-      const explanation = message === 'settlement is being persisted' ? '本手正在结算，请稍后再开局'
-        : message === 'invalid invite code' ? '邀请码有误'
-          : messages[code] || '操作失败，请稍后再试'
+      const explanation = detailedMessages.get(message) || messages[code] || '操作失败，请稍后再试'
       throw new ApiError(code, explanation, data)
     }
     return data

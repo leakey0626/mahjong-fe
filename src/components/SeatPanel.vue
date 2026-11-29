@@ -19,8 +19,11 @@ const props = defineProps({
   ready: { type: Boolean, default: null },
   score: { type: Number, default: undefined },
   canJoin: Boolean,
+  canRemoveBot: Boolean,
+  botActionDisabled: Boolean,
+  botLeaving: Boolean,
 })
-defineEmits(['join'])
+defineEmits(['join', 'remove-bot'])
 
 const positions = { north: '对家', west: '左家', east: '右家', south: '本位' }
 const suitNames = { 1: '万', 2: '条', 3: '筒' }
@@ -58,7 +61,12 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
     :aria-label="`${positions[position]}${seated ? ` ${nickname}` : ' 空位'}`"
   >
     <div v-if="seated" class="seat-plate">
-      <span class="seat-portrait" aria-hidden="true"><img :src="portrait" alt="" /></span>
+      <button
+        v-if="canRemoveBot" type="button" class="seat-portrait seat-portrait-action"
+        :disabled="botActionDisabled" :aria-label="`请走 ${nickname}`" title="请走机器人"
+        @click="$emit('remove-bot')"
+      ><img :src="portrait" alt=""></button>
+      <span v-else class="seat-portrait" aria-hidden="true"><img :src="portrait" alt=""></span>
       <div class="seat-details">
         <div class="seat-name-line">
           <strong class="seat-name" :title="nickname">{{ nickname }}</strong>
@@ -86,6 +94,7 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
     <span v-if="seated && ready !== null" class="seat-ready" :class="{ 'seat-ready-on': ready }">
       {{ ready ? '已准备' : '待准备' }}
     </span>
+    <span v-if="botLeaving" class="seat-ready" title="本手后离开" aria-label="本手后离开">待离场</span>
     <span v-if="seated && exchangeTarget" class="seat-target">换给此家</span>
 
     <div v-if="hasPublicHand" class="seat-hand-display">
@@ -177,6 +186,7 @@ const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Av
 }
 
 .seat-portrait img { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
+.seat-portrait-action:hover:not(:disabled) { border-color: #2c624c; box-shadow: 0 0 0 1px #2c624c; }
 [src$='/7.png'] { image-rendering: auto; }
 .seat-details { min-width: 0; display: grid; gap: 4px; }
 .seat-ready {

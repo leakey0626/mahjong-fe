@@ -12,13 +12,13 @@ import TableDice from './components/TableDice.vue'
 import ThinkingIndicator from './components/ThinkingIndicator.vue'
 import {
   CLAIM_LABELS, COMMAND, DICE_STAGE, EXCHANGE_DIRECTIONS, PHASE, PHASE_LABELS, REASONS, SUITS,
-  playerName, portraitUrl, signed, tileName,
+  playerName, portraitIndex, portraitNames, portraitUrl, signed, tileName,
 } from './game.js'
 import { useMahjong } from './useMahjong.js'
 
 const {
   session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, sound,
-  authenticate, logout, createTable, observe, command, accountData, botProfiles, unlockSound, toggleSound,
+  authenticate, logout, loadAvatar, saveAvatar, createTable, observe, command, accountData, botProfiles, unlockSound, toggleSound,
 } = useMahjong()
 
 const authMode = ref('login')
@@ -33,7 +33,9 @@ const modal = ref('')
 const dialog = ref()
 const modalError = ref('')
 const modalLoading = ref(false)
+const avatarStatus = ref('')
 const bots = ref([])
+const removeBotUserId = ref(null)
 const account = ref(null)
 const now = ref(Math.floor(Date.now() / 1000))
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' })
@@ -51,14 +53,23 @@ const tableId = computed(() => view.value?.table_id || '')
 const seats = computed(() => view.value?.seats?.length ? view.value.seats : emptySeats)
 const isHost = computed(() => Boolean(session.value && view.value?.host_user_id === session.value.userId))
 const occupied = computed(() => seats.value.filter((seat) => seat.status === 1).length)
-const occupiedBots = computed(() => seats.value.filter((seat) => seat.is_bot && seat.status === 1))
+const occupiedBots = computed(() => new Map(
+  seats.value.filter((seat) => seat.is_bot && seat.status === 1).map((seat) => [seat.user_id, seat]),
+))
+const botToRemove = computed(() => occupiedBots.value.get(removeBotUserId.value))
+const botChoices = computed(() => bots.value.map((bot) => ({ ...bot, seat: occupiedBots.value.get(bot.user_id) })))
 const ended = computed(() => Boolean(view.value?.table_ended))
 const phase = computed(() => hand.value?.phase || 0)
 const diceActive = computed(() => Boolean(!ended.value && prehand.value && prehand.value.hand_id !== hand.value?.hand_id))
 const exchanging = computed(() => !ended.value && phase.value === PHASE.EXCHANGE)
 const activeHand = computed(() => !ended.value && (diceActive.value || (phase.value > 0 && phase.value !== PHASE.ENDED)))
+const botRemovalDeferred = computed(() => {
+  const bot = botToRemove.value
+  return bot && (diceActive.value || (activeHand.value && hand.value?.players?.some((player) => player.user_id === bot.user_id)))
+})
 const myPlayer = computed(() => hand.value?.players?.find((player) => player.seat_index === mySeat.value))
 const mySeatView = computed(() => seats.value.find((seat) => seat.seat_index === mySeat.value))
+const currentAvatar = computed(() => portraitIndex(session.value?.avatar ?? mySeatView.value?.avatar, session.value?.userId))
 const pendingLeave = computed(() => Boolean(mySeatView.value?.pending_leave))
 const readyCount = computed(() => seats.value.filter((seat) => seat.status === 1 && seat.ready).length)
 const showReadyCount = computed(() => phase.value === PHASE.ENDED || occupied.value === 4)
@@ -67,7 +78,9 @@ const showHand = computed(() => Boolean(hand.value && !diceActive.value && (phas
 const showReadiness = computed(() => Boolean(tableId.value && !activeHand.value && !ended.value))
 const canReady = computed(() => showReadiness.value && seated.value && !pendingLeave.value && !mySeatView.value?.ready)
 const canJoin = computed(() => Boolean(session.value && tableId.value && !seated.value && !ended.value && !activeHand.value))
-const canManage = computed(() => isHost.value && !activeHand.value && !ended.value)
+const canManageBots = computed(() => Boolean(
+  seated.value && !mySeatView.value?.is_bot && !pendingLeave.value && !ended.value && view.value?.config?.enable_bots,
+))
 const enabled = computed(() => !busy.value && connection.value === 'online')
 const canRoll = computed(() => Boolean(
   diceActive.value && prehand.value.stage < DICE_STAGE.DONE && seated.value && !pendingLeave.value
@@ -169,7 +182,7 @@ const diceLabel = computed(() => {
   if (directionDice.value && exchangeDirection.value) return `${score} · 换给${exchangeDirection.value}`
   return `${names.value[seat]} · ${score}`
 })
-const dialogTitles = { close: '收桌', leave: '离座', bots: '管理机器人', balance: '资源记录', settlement: '本手结算' }
+const dialogTitles = { close: '收桌', leave: '离座', bots: '机器人', removeBot: '请走机器人', avatar: '更换头像', balance: '资源记录', settlement: '本手结算' }
 
 const dock = computed(() => {
   if (!session.value) return { title: '等你入座', text: '登录或注册后即可开桌。' }
@@ -306,13 +319,16 @@ function switchAuth() {
 async function openModal(name) {
   modal.value = name
   modalError.value = ''
-  modalLoading.value = name === 'bots' || name === 'balance'
+  avatarStatus.value = ''
+  modalLoading.value = name === 'bots' || name === 'balance' || name === 'avatar'
   const request = ++modalRequest
   await nextTick()
-  if (!dialog.value?.open && modal.value) dialog.value?.showModal()
   if (request !== modalRequest) return
+  if (dialog.value?.open) dialog.value.querySelector('[autofocus]')?.focus()
+  else dialog.value?.showModal()
   try {
     if (name === 'bots') {
+      bots.value = []
       botsController?.abort()
       botsController = new AbortController()
       const data = await botProfiles(botsController.signal)
@@ -322,6 +338,7 @@ async function openModal(name) {
       const data = await accountData()
       if (request === modalRequest) account.value = data
     }
+    if (name === 'avatar') await loadAvatar()
   } catch (error) {
     if (request === modalRequest) modalError.value = error.message
   } finally {
@@ -329,21 +346,49 @@ async function openModal(name) {
   }
 }
 
+async function chooseAvatar(index) {
+  const request = modalRequest
+  modalError.value = ''
+  avatarStatus.value = '正在保存头像…'
+  const saved = await saveAvatar(index)
+  if (request !== modalRequest) return
+  avatarStatus.value = saved ? `已换成${portraitNames[index]}头像` : ''
+  if (!saved) {
+    modalError.value = notice.value
+    notice.value = ''
+  }
+}
+
 function closeModal() {
   modalRequest += 1
   botsController?.abort()
+  removeBotUserId.value = null
   modal.value = ''
   if (dialog.value?.open) dialog.value.close()
 }
 
 async function modalCommand(kind, fields, { dismiss = true } = {}) {
+  const request = modalRequest
   modalError.value = ''
-  if (await command(kind, fields)) {
+  const succeeded = await command(kind, fields)
+  if (request !== modalRequest) return
+  if (succeeded) {
     if (dismiss) closeModal()
   } else if (modal.value) {
     modalError.value = notice.value
     notice.value = ''
   }
+}
+
+function canRemoveBot(seat) {
+  const liveBot = occupiedBots.value.get(seat.user_id)
+  return Boolean(canManageBots.value && liveBot && liveBot.seat_index === seat.seat_index && !liveBot.pending_leave)
+}
+
+function openBotRemoval(seat) {
+  if (!enabled.value || !canRemoveBot(seat)) return
+  removeBotUserId.value = seat.user_id
+  void openModal('removeBot')
 }
 
 watch(session, (current, previous) => {
@@ -354,6 +399,9 @@ watch(session, (current, previous) => {
   }
 })
 watch(() => hand.value?.hand_id, () => { selectedTile.value = null })
+watch(tableId, () => {
+  if (modal.value === 'bots' || modal.value === 'removeBot') closeModal()
+})
 watch(canRoll, (allowed) => { if (!allowed) holdingDice.value = false })
 
 onMounted(() => {
@@ -400,6 +448,7 @@ onUnmounted(() => {
           </div>
           <div class="table-tools">
             <span class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
+            <button v-if="canManageBots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">机器人</button>
             <button v-if="tableId && !ended" type="button" class="button quiet" @click="shareTable">
               <svg class="button-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
                 <path d="m10 13 4-4m-5 6-2 2a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m2 0 2-2a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0" transform="translate(1 0)" />
@@ -425,7 +474,10 @@ onUnmounted(() => {
                 :dealer="diceActive && seat.seat_index === prehand.dealer_seat"
                 :ready="showReadiness && !showResult ? seat.ready : null"
                 :score="playerScore(seat)" :can-join="canJoin && enabled && !seat.status"
+                :can-remove-bot="canRemoveBot(seat)" :bot-action-disabled="!enabled"
+                :bot-leaving="occupiedBots.get(seat.user_id)?.pending_leave"
                 @join="joinTable(tableId, seat.seat_index)"
+                @remove-bot="openBotRemoval(seat)"
               />
 
               <div class="table-center">
@@ -471,7 +523,10 @@ onUnmounted(() => {
                 :dealer="diceActive && south.seat.seat_index === prehand.dealer_seat"
                 :ready="showReadiness && !showResult ? south.seat.ready : null"
                 :score="playerScore(south.seat)" :can-join="canJoin && enabled && !south.seat.status"
+                :can-remove-bot="canRemoveBot(south.seat)" :bot-action-disabled="!enabled"
+                :bot-leaving="occupiedBots.get(south.seat.user_id)?.pending_leave"
                 @join="joinTable(tableId, south.seat.seat_index)"
+                @remove-bot="openBotRemoval(south.seat)"
               />
               <div v-if="seated && showHand && !showResult" class="hand-area">
                 <div v-if="receivedTiles.length" class="exchange-received" aria-label="本手换入的牌">
@@ -541,7 +596,6 @@ onUnmounted(() => {
             </template>
             <template v-else-if="seated && showReadiness">
               <button v-if="lastSettlement" type="button" class="button quiet" @click="openModal('settlement')">查看结算</button>
-              <button v-if="canManage && view.config?.enable_bots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">管理机器人</button>
               <button type="button" class="button primary" :disabled="!enabled || !canReady" @click="command(COMMAND.READY)">
                 {{ mySeatView?.ready ? '已准备' : showResult ? '开始下一手' : '准备' }}
               </button>
@@ -567,7 +621,9 @@ onUnmounted(() => {
         <template v-else>
           <section class="panel profile-panel" aria-label="当前账号">
             <div class="profile-row">
-              <img class="profile-avatar" :src="portraitUrl(mySeatView?.avatar, session.userId)" alt="" width="38" height="38">
+              <button type="button" class="profile-avatar-button" aria-label="更换头像" title="更换头像" :disabled="busy" @click="openModal('avatar')">
+                <img class="profile-avatar" :src="portraitUrl(currentAvatar)" alt="" width="38" height="38">
+              </button>
               <div class="profile-copy">
                 <strong>{{ session.nickname }}</strong>
                 <small v-if="connection !== 'online'" class="muted" role="status">{{ connection === 'retrying' ? '连接中断，正在重试' : '正在连接' }}</small>
@@ -637,7 +693,7 @@ onUnmounted(() => {
     <dialog ref="dialog" class="modal" aria-labelledby="modal-title" @close="closeModal">
       <div class="modal-header">
         <h2 id="modal-title">{{ modal === 'share' ? '邀请牌友' : dialogTitles[modal] }}</h2>
-        <button type="button" class="button quiet" aria-label="关闭弹窗" @click="closeModal">×</button>
+        <button type="button" class="button quiet" aria-label="关闭弹窗" autofocus @click="closeModal">×</button>
       </div>
       <div class="modal-body">
         <p v-if="modalLoading" role="status">正在加载…</p>
@@ -654,20 +710,56 @@ onUnmounted(() => {
           复制链接发给牌友
           <input :value="shareUrl" readonly @focus="$event.target.select()">
         </label>
-        <ul v-if="modal === 'bots' && !modalLoading" class="bot-list">
-          <li v-for="bot in bots" :key="bot.bot_id">
-            <strong>{{ bot.name }}</strong>
+        <template v-if="modal === 'avatar'">
+          <div class="avatar-picker" role="group" aria-label="可选头像">
             <button
-              v-if="occupiedBots.find((seat) => seat.user_id === bot.user_id)"
-              type="button" class="button quiet" :disabled="!canManage || !enabled"
-              @click="modalCommand(COMMAND.REMOVE_BOT, { seat_index: occupiedBots.find((seat) => seat.user_id === bot.user_id).seat_index }, { dismiss: false })"
-            >移除</button>
-            <button
-              v-else type="button" class="button primary" :disabled="!canManage || !enabled || occupied === 4"
-              @click="modalCommand(COMMAND.ADD_BOT, { bot_id: bot.bot_id }, { dismiss: false })"
-            >添加</button>
-          </li>
-        </ul>
+              v-for="(name, index) in portraitNames" :key="index"
+              type="button" class="avatar-choice" :aria-pressed="index === currentAvatar"
+              :disabled="busy || modalLoading" @click="chooseAvatar(index)"
+            >
+              <img :src="portraitUrl(index)" alt="" width="48" height="48">
+              <span>{{ name }}</span>
+            </button>
+          </div>
+          <p v-if="avatarStatus" role="status">{{ avatarStatus }}</p>
+        </template>
+        <template v-if="modal === 'bots' && !modalLoading">
+          <ul v-if="botChoices.length" class="bot-choices">
+            <li v-for="bot in botChoices" :key="bot.bot_id">
+              <button
+                type="button" class="bot-choice" :class="{ 'bot-choice-seated': bot.seat }"
+                :disabled="!canManageBots || !enabled || occupied === 4 || Boolean(bot.seat)"
+                @click="modalCommand(COMMAND.ADD_BOT, { bot_id: bot.bot_id }, { dismiss: false })"
+              >
+                <img :src="portraitUrl(bot.avatar, bot.user_id)" alt="" width="56" height="56">
+                <strong>{{ bot.name }}</strong>
+                <small v-if="bot.seat">{{ bot.seat.pending_leave ? '本手后离开' : '已入座' }}</small>
+              </button>
+              <button
+                v-if="bot.seat && canRemoveBot(bot.seat)" type="button" class="button quiet bot-choice-remove"
+                :disabled="!enabled" :aria-label="`请走 ${bot.name}`" @click="openBotRemoval(bot.seat)"
+              >请走</button>
+            </li>
+          </ul>
+          <p v-if="botChoices.length" class="muted">
+            {{ occupied === 4 ? '牌桌已坐满。' : '点选机器人加入牌桌。' }}点牌桌上的机器人头像可以请走它。
+          </p>
+          <button v-else-if="modalError" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">重试</button>
+          <p v-else class="muted">暂无机器人</p>
+        </template>
+        <template v-if="modal === 'removeBot'">
+          <p v-if="!botToRemove">这只机器人已离开牌桌。</p>
+          <p v-else-if="botToRemove.pending_leave">{{ botToRemove.nickname }} 会打完本手再离开。</p>
+          <template v-else>
+            <p>请走 {{ botToRemove.nickname }}？{{ botRemovalDeferred ? '它会打完本手再离开。' : '' }}</p>
+            <div class="modal-actions">
+              <button
+                type="button" class="button danger" :disabled="!canManageBots || !enabled"
+                @click="modalCommand(COMMAND.REMOVE_BOT, { bot_user_id: botToRemove.user_id })"
+              >请走</button>
+            </div>
+          </template>
+        </template>
         <template v-if="modal === 'settlement' && lastSettlement">
           <p class="muted">{{ REASONS[lastSettlement.settlement.reason] }}</p>
           <SettlementDetails :settlement="lastSettlement.settlement" :seats="lastSettlement.seats" :user-id="session?.userId" />

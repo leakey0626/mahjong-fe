@@ -13,16 +13,23 @@ export const CLAIM_LABELS = { 1: '碰', 2: '杠', 3: '胡', 4: '过', 5: '暗杠
 export const REASONS = { 1: '牌墙摸完', 2: '房主收桌', 3: '三家胡牌' }
 export const SCORE_ITEMS = { 1: '直杠', 2: '补杠', 3: '暗杠', 4: '点炮胡', 5: '自摸', 6: '查大叫', 7: '查花猪' }
 
-const botPortraits = {
-  'bot-1': 'smiling-gray-cat',
-  'bot-2': 'golden-dog',
-  'bot-3': 'scarf-penguin',
+export const portraitNames = ['狐狸', '熊猫', '兔子', '鲨鱼', '鹦鹉', '刺猬', '猫咪', '金毛', '绵羊']
+
+const legacyBotPortraits = new Map([
+  ['bot-1', 'golden-dog'],
+  ['bot-2', 'telescope-cat'],
+  ['bot-3', 'pointing-penguin'],
+])
+const botPortraits = new Set(legacyBotPortraits.values())
+
+export function portraitIndex(avatar, userId) {
+  const index = String(avatar ?? '').trim()
+  return /^[0-8]$/.test(index) ? Number(index) : (userId || 0) % portraitNames.length
 }
 
 export function portraitUrl(avatar, userId) {
-  const bot = botPortraits[avatar]
-  const index = /^[0-8]$/.test(avatar) ? Number(avatar) : (userId || 0) % 9
-  const file = bot ? `bots/${bot}` : index
+  const bot = legacyBotPortraits.get(avatar) ?? avatar
+  const file = botPortraits.has(bot) ? `bots/${bot}` : portraitIndex(avatar, userId)
   return `${import.meta.env.BASE_URL}portraits/${file}.png`
 }
 

@@ -35,6 +35,7 @@ export function useMahjong() {
   const tableId = computed(() => view.value?.table_id || '')
   let timer
   let pollController
+  let avatarController
   let epoch = 0
   let stopped = false
   let lobbyRefresh = 0
@@ -76,6 +77,7 @@ export function useMahjong() {
 
   function resetSession(message = '') {
     stopPoll()
+    avatarController?.abort()
     epoch += 1
     session.value = null
     view.value = null
@@ -249,7 +251,7 @@ export function useMahjong() {
         if (mode === 'login' && error.code === 10005) throw new Error('昵称或密码有误')
         throw error
       }
-      session.value = { token: data.token, userId: data.user_id, nickname: fields.nickname }
+      session.value = { token: data.token, userId: data.user_id, nickname: fields.nickname, avatar: data.avatar }
       localStorage.setItem(SESSION_KEY, JSON.stringify(session.value))
       if (data.view.table_id || !linkedTable()) {
         accept(data.view, { quiet: true })
@@ -274,6 +276,38 @@ export function useMahjong() {
       }
       resetSession()
       setTableLink()
+    })
+  }
+
+  function rememberAvatar(avatar) {
+    if (session.value.avatar === avatar) return
+    session.value = { ...session.value, avatar }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session.value))
+  }
+
+  async function loadAvatar() {
+    const current = session.value
+    if (!current) return
+    avatarController?.abort()
+    const controller = new AbortController()
+    avatarController = controller
+    const { signal } = controller
+    try {
+      const { avatar } = await api('/me/avatar', { token: current.token, signal })
+      if (session.value === current && !signal.aborted) rememberAvatar(avatar)
+    } catch (error) {
+      if (session.value === current && !signal.aborted) handleSessionError(error)
+      throw error
+    } finally {
+      if (avatarController === controller) avatarController = null
+    }
+  }
+
+  function saveAvatar(index) {
+    return mutate(async () => {
+      avatarController?.abort()
+      const { avatar } = await api('/me/avatar', { token: session.value.token, method: 'PUT', body: { avatar: index } })
+      rememberAvatar(avatar)
     })
   }
 
@@ -362,15 +396,17 @@ export function useMahjong() {
   onMounted(() => {
     document.addEventListener('visibilitychange', visibilityChanged)
     schedule(0)
+    if (session.value) loadAvatar().catch(() => {})
   })
   onUnmounted(() => {
     stopped = true
     stopPoll()
+    avatarController?.abort()
     document.removeEventListener('visibilitychange', visibilityChanged)
   })
 
   return {
     session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, sound,
-    authenticate, logout, createTable, observe, command, accountData, botProfiles, unlockSound, toggleSound,
+    authenticate, logout, loadAvatar, saveAvatar, createTable, observe, command, accountData, botProfiles, unlockSound, toggleSound,
   }
 }
