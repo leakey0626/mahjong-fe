@@ -137,7 +137,10 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
         <MahjongTile v-for="tile in tileCount" :key="tile" back size="mini" />
       </span>
     </div>
-    <div v-if="seated && melds.length && (ended || !won || self)" class="seat-melds" role="group" aria-label="副露">
+    <div
+      v-if="seated && melds.length && (ended || !won || self)"
+      class="seat-melds" :tabindex="!ended && melds.length > 1 ? 0 : undefined" role="group" aria-label="副露"
+    >
       <MahjongMeld v-for="(meld, index) in melds" :key="index" :meld="meld" :owner-seat="seatIndex" />
     </div>
     <div v-if="seated && ended && player" class="seat-result">
@@ -219,8 +222,8 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
   display: grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: var(--table-avatar-size, 34px);
+  height: var(--table-avatar-size, 34px);
   padding: 1px;
   overflow: hidden;
   border: 1px solid #be9f74;
@@ -397,17 +400,17 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
 .seat-tile-stack .mahjong-tile + .mahjong-tile { margin-inline-start: -3px; }
 .seat-tile-stack .mahjong-tile { border-radius: 2px; }
 .seat-open-hand, .seat-melds, .seat-waits { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; }
-.seat-open-hand { --tile-width: clamp(20px, 2.8vw, 32px); gap: 2px; }
+.seat-open-hand { --tile-width: var(--table-reveal-size, clamp(21px, 3vw, 37px)); gap: var(--table-reveal-gap, 3px); }
 .seat-reveal-win { outline: 1px solid #f3ca78; }
-.seat-melds { --meld-tile-size: clamp(18px, 2.3vw, 27px); gap: 4px; align-items: flex-end; }
-.seat-west:not(.is-finished) .seat-melds, .seat-east:not(.is-finished) .seat-melds { --meld-tile-size: clamp(12px, 1.5vw, 19px); }
-.seat-win-tile { --tile-width: 20px; display: grid; flex: none; place-items: center; padding: 1px; border: 1px solid #eccb82; border-radius: 4px; background: #4f4a31; }
+.seat-melds { --meld-tile-size: clamp(20px, 2.5vw, 32px); gap: 4px; align-items: flex-end; }
+.seat-melds:focus-visible { outline-color: #f8dfa6; outline-offset: 1px; }
+.seat-west:not(.is-finished) .seat-melds, .seat-east:not(.is-finished) .seat-melds { --meld-tile-size: clamp(13px, 1.65vw, 23px); }
+.seat-win-tile { --tile-width: clamp(18px, 2.4vw, 26px); display: grid; flex: none; place-items: center; padding: 1px; border: 1px solid #eccb82; border-radius: 4px; background: #4f4a31; }
 @media (max-height: 680px) {
   .is-won:not(.is-finished) .seat-hand-display { display: none; }
 }
 @media (orientation: landscape) and (max-height: 340px) {
   .seat-panel.is-won:not(.is-finished) { --seat-action-offset: 23px; }
-  .seat-win-tile { --tile-width: 15px; }
 }
 .seat-result { display: grid; justify-items: center; gap: 3px; max-width: 100%; color: #f9e8c5; text-align: center; }
 .seat-result:empty { display: none; }
@@ -423,7 +426,6 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
   :is(.seat-west, .seat-east):not(.is-finished) :is(.seat-name-line, .seat-data-line) { justify-content: center; }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-name { font-size: calc(11px + var(--table-font-increase, 0px)); }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-tag { display: none; }
-  :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 29px; height: 29px; }
   :is(.seat-west, .seat-east) .seat-tile-stack { --tile-width: clamp(5px, 1.55vw, 6px); }
   :is(.seat-west, .seat-east) .seat-tile-stack .mahjong-tile + .mahjong-tile { margin-inline-start: -2px; }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-melds { --meld-tile-size: clamp(10px, 3.1vw, 14px); }
@@ -431,25 +433,65 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
 
 @media (orientation: landscape) and (max-height: 520px) {
   .seat-panel { gap: 3px; }
-  .seat-trophy { width: 18px; inset-block-start: -5px; inset-inline-start: -5px; }
-  .seat-plate { min-width: 0; min-height: 30px; gap: 4px; padding: 2px 4px; border-radius: 6px; }
-  .seat-portrait, :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 23px; height: 23px; }
+  .seat-trophy { width: 20px; inset-block-start: -5px; inset-inline-start: -5px; }
+  .seat-plate { min-width: 0; min-height: 34px; gap: 5px; padding: 2px 5px; border-radius: 6px; }
   .seat-details { gap: 2px; }
   .seat-name { font-size: calc(11px + var(--table-font-increase, 0px)); }
   .seat-empty-mark { width: 19px; height: 19px; }
   .seat-hand-count { line-height: 1.15; }
   .seat-tile-stack { display: none; }
   :is(.seat-west, .seat-east):not(.is-finished) .seat-plate { width: 100%; padding: 2px 3px; }
-  :is(.seat-west, .seat-east):not(.is-finished) .seat-melds { --meld-tile-size: clamp(12px, 1.8vw, 16px); }
-  :is(.seat-north, .seat-south):not(.is-finished) .seat-melds { --meld-tile-size: clamp(17px, 2.8vw, 24px); }
-  .seat-south.is-self:not(.is-finished, .is-won) { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 7px; }
-  .seat-south.is-self.is-won:not(.is-finished) { align-items: flex-start; }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-melds { --meld-tile-size: clamp(13px, 2.3vw, 20px); }
+  :is(.seat-north, .seat-south):not(.is-finished) .seat-melds { --meld-tile-size: clamp(18px, 2.6vw, 26px); }
+  .seat-panel.is-finished { flex-flow: row wrap; gap: 3px 5px; }
+  .is-finished .seat-hand-display { order: 1; }
+  .is-finished .seat-hand-count { position: absolute; clip-path: inset(50%); }
+  .is-finished .seat-melds { --meld-tile-size: var(--table-reveal-size); order: 2; }
+  .is-finished .seat-result {
+    display: flex;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 3px 6px;
+    order: 3;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 650px) {
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-plate {
+    flex-direction: row;
+    text-align: start;
+    padding: 2px 5px;
+  }
+  :is(.seat-west, .seat-east):not(.is-finished) .seat-details { width: auto; }
+  :is(.seat-west, .seat-east):not(.is-finished) :is(.seat-name-line, .seat-data-line) { justify-content: flex-start; }
+}
+
+@media (orientation: landscape) and (max-height: 680px) {
+  .seat-panel:not(.is-finished) .seat-melds {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow-x: auto;
+    padding: 0 1px 2px;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #a6b491 transparent;
+  }
+  .seat-south.is-self:not(.is-finished) .seat-melds { --meld-tile-size: clamp(15px, 2.1vw, 23px); }
 }
 
 @media (orientation: landscape) and (max-height: 280px) {
   .seat-panel { gap: 2px; }
   .seat-plate { min-height: 26px; }
-  .seat-portrait, :is(.seat-west, .seat-east):not(.is-finished) .seat-portrait { width: 20px; height: 20px; }
+  .seat-north:not(.is-finished) .seat-plate { gap: 3px; padding-inline: 3px; }
+  .seat-north:not(.is-finished) .seat-data-line { flex-wrap: nowrap; gap: 2px; }
+  .seat-north:not(.is-finished) .seat-data-line > :first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .seat-win-tile { padding: 0; border: 0; }
 }
 </style>

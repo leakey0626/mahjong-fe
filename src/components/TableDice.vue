@@ -93,7 +93,7 @@ onBeforeUnmount(stopSettling)
 
 <style scoped>
 .table-dice {
-  --dice-size: clamp(23px, 4vw, 32px);
+  --dice-size: var(--table-dice-size, 32px);
   display: grid;
   justify-items: center;
   gap: 3px;

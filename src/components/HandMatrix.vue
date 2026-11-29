@@ -36,7 +36,6 @@ let touchTap = null
 const rows = computed(() => Array.from({ length: HAND_ROWS }, (_, row) => (
   cells.value.slice(row * HAND_COLUMNS, (row + 1) * HAND_COLUMNS)
 )))
-const occupiedRows = computed(() => Math.max(1, rows.value.filter((row) => row.some(Boolean)).length))
 const dragSource = computed(() => drag.value?.moving ? drag.value.source : -1)
 const dragTarget = computed(() => drag.value?.moving ? drag.value.target : -1)
 const movingEntry = computed(() => cells.value[dragSource.value])
@@ -338,7 +337,7 @@ function stopPointer(event) {
 </script>
 
 <template>
-  <section class="hand-matrix" :style="{ '--occupied-rows': occupiedRows }" role="region" aria-label="我的手牌">
+  <section class="hand-matrix" :style="{ '--hand-columns': HAND_COLUMNS }" role="region" aria-label="我的手牌">
     <div class="hand-heading">
       <button class="hand-tool" type="button" :disabled="disabled || !tiles?.length" @click="sortTiles">
         一键理牌
@@ -352,7 +351,9 @@ function stopPointer(event) {
         :class="{ 'has-selection': selectedId !== null && !disabled, 'is-reordering': movingEntry }"
         role="grid"
         :aria-disabled="disabled || undefined"
-        aria-label="手牌摆放区，共三行十四列"
+        aria-label="手牌摆放区"
+        :aria-rowcount="HAND_ROWS"
+        :aria-colcount="HAND_COLUMNS"
         @pointermove="movePointer"
         @pointerup="stopPointer"
         @pointercancel="stopPointer"
@@ -412,6 +413,7 @@ function stopPointer(event) {
 
 <style scoped>
 .hand-matrix {
+  --hand-cell-gap: var(--hand-column-gap, clamp(2px, 0.35vw, 5px));
   min-width: 0;
   color: var(--hand-text, #f5e7ca);
   user-select: none;
@@ -450,7 +452,11 @@ function stopPointer(event) {
   cursor: default;
 }
 
-.hand-viewport { container-type: inline-size; }
+.hand-viewport {
+  container-type: inline-size;
+  width: min(100%, var(--hand-columns) * var(--hand-tile-cap, 60px) + (var(--hand-columns) - 1) * var(--hand-cell-gap));
+  margin-inline: auto;
+}
 
 .hand-grid {
   display: grid;
@@ -458,10 +464,9 @@ function stopPointer(event) {
 }
 
 .hand-row {
-  --hand-cell-gap: var(--hand-column-gap, clamp(1px, 0.4vw, 5px));
-  --tile-width: calc((100cqw - 13 * var(--hand-cell-gap)) / 14);
+  --tile-width: calc((100cqw - (var(--hand-columns) - 1) * var(--hand-cell-gap)) / var(--hand-columns));
   display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--hand-columns), minmax(0, 1fr));
   gap: var(--hand-cell-gap);
 }
 
@@ -484,6 +489,11 @@ function stopPointer(event) {
 .hand-cell.has-tile {
   cursor: grab;
   touch-action: none;
+}
+
+.is-reordering .hand-cell:where(:not(.has-tile), .is-source) {
+  box-shadow: inset 0 0 0 1px rgb(255 224 163 / 22%);
+  background: rgb(22 65 44 / 20%);
 }
 
 .hand-cell.is-selected:not(.is-source)::after,
@@ -574,48 +584,34 @@ function stopPointer(event) {
   .hand-tool { min-height: 44px; padding-inline: 7px; }
 }
 
-@media (orientation: landscape) {
-  .hand-matrix { --empty-hand-row-height: clamp(12px, 3dvh, 22px); }
-
-  .hand-row:not(:has(.has-tile)) .hand-cell {
-    min-height: var(--empty-hand-row-height);
-    aspect-ratio: auto;
-    border-radius: 4px;
-  }
-
-  .hand-grid:is(.has-selection, :has(.is-source)) .hand-row:not(:has(.has-tile)) .hand-cell {
-    box-shadow: inset 0 0 0 1px rgb(255 224 163 / 28%);
-  }
-}
-
 @media (max-width: 570px) and (orientation: portrait) {
-  .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 2px; --hand-tile-cap: 21px; }
-  .hand-viewport { width: min(100%, 320px); margin-inline: auto; }
-  .hand-row:not(:has(.has-tile)) .hand-cell { min-height: 14px; aspect-ratio: auto; }
+  .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 3px; --hand-tile-cap: 28px; }
 }
 
 @media (min-width: 571px) and (max-height: 800px), (orientation: landscape) and (max-height: 520px), (max-width: 570px) and (max-height: 650px) {
-  .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 2px; display: contents; }
+  .hand-matrix { display: contents; }
   .hand-heading { grid-area: hand-heading; margin: 0; }
   .hand-tool { min-height: 32px; padding-inline: 6px; }
   .hand-viewport {
     grid-area: hand-tiles;
-    justify-self: center;
-    width: min(100%, 14 * var(--hand-tile-cap, 42px) + 13 * var(--hand-column-gap));
-    margin-top: 2px;
+    justify-self: stretch;
   }
 }
 
-@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+@media (orientation: landscape) and (min-height: 521px) and (max-height: 680px) {
+  .hand-matrix { --hand-tile-cap: clamp(42px, calc((100dvh - 165px) * .132), 60px); }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
   .hand-matrix {
-    --empty-hand-row-height: 12px;
-    --hand-tile-cap: max(19px, min(8dvh, 32px, calc((100dvh - 204px) * .76 / var(--occupied-rows))));
+    --hand-column-gap: clamp(2px, 0.45vw, 5px);
+    --hand-row-gap: 4px;
+    --hand-tile-cap: clamp(22px, calc((100dvh - var(--table-top-inset) - var(--table-bottom-inset) - 115px) * .15), 48px);
   }
 }
 
 @media (orientation: landscape) and (max-height: 280px) {
-  .hand-matrix { --empty-hand-row-height: 6px; --hand-row-gap: 1px; --hand-tile-cap: 19px; }
+  .hand-matrix { --hand-row-gap: 2px; --hand-tile-cap: clamp(19px, calc(10dvh - 5px), 23px); }
   .hand-tool { min-height: 28px; }
-  .hand-viewport { margin-top: 0; }
 }
 </style>

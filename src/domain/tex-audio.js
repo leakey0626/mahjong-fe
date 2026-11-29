@@ -7,7 +7,7 @@ const HOME_TRACK = `${AUDIO_ROOT}/bgm/home.mp3`;
 const GAME_TRACKS = ["01", "02", "03", "04", "05"].map((number) => `${AUDIO_ROOT}/bgm/game-${number}.mp3`);
 const EFFECTS = {
   click: "click.mp3", deal: "deal.mp3", action: "action.mp3", meld: "meld.mp3",
-  win: "win.wav", egg: "egg.mp3", flower: "flower.mp3", turn: "turn.mp3",
+  win: "win-cheers.mp3", egg: "egg.mp3", flower: "flower.mp3", turn: "turn.mp3",
 };
 const VOICES = new Map([
   ["很高兴见到你！", "greet-1"],

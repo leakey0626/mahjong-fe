@@ -62,7 +62,7 @@ defineProps({
 }
 
 .dock-claim {
-  --tile-width: 30px;
+  --tile-width: var(--dock-claim-size, 30px);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -106,7 +106,4 @@ defineProps({
   .dock-actions :deep(.button) { min-width: 36px; min-height: 40px; padding-inline: 5px; }
 }
 
-@media (orientation: landscape) and (max-height: 280px) {
-  .dock-claim { --tile-width: 22px; }
-}
 </style>

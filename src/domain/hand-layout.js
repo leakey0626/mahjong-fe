@@ -1,5 +1,5 @@
 export const HAND_COLUMNS = 14
-export const HAND_ROWS = 3
+export const HAND_ROWS = 2
 const CELL_COUNT = HAND_COLUMNS * HAND_ROWS
 const BOTTOM_ROW_START = CELL_COUNT - HAND_COLUMNS
 

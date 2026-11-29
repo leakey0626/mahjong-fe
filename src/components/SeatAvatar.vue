@@ -83,8 +83,8 @@ onUnmounted(() => {
 .seat-portrait {
   display: grid;
   place-items: center;
-  width: var(--seat-portrait-size, 34px);
-  height: var(--seat-portrait-size, 34px);
+  width: var(--table-avatar-size, 34px);
+  height: var(--table-avatar-size, 34px);
   padding: 1px;
   border: 1px solid #be9f74;
   border-radius: 5px;
@@ -112,11 +112,5 @@ onUnmounted(() => {
   font-size: calc(12px + var(--table-font-increase, 0px));
   line-height: 1.25;
   pointer-events: none;
-}
-@media (max-width: 780px) {
-  :global(:is(.seat-west, .seat-east):not(.is-finished)) .seat-avatar-anchor { --seat-portrait-size: 29px; }
-}
-@media (orientation: landscape) and (max-height: 520px) {
-  .seat-portrait { width: 23px; height: 23px; }
 }
 </style>

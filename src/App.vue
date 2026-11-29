@@ -481,7 +481,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-shell" @pointerdown.once="unlockSound" @keydown.once="unlockSound">
+  <div class="app-shell" :class="{ 'is-table-view': tableId }" @pointerdown.once="unlockSound" @keydown.once="unlockSound">
     <header class="app-header">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -490,6 +490,15 @@ onUnmounted(() => {
         <div class="brand-copy">
           <h1>四川麻将</h1>
           <small>血战到底</small>
+        </div>
+      </div>
+      <div v-if="tableId" class="table-topline">
+        <h2>{{ tableId }} 号房</h2>
+        <div class="table-tools">
+          <ThinkingIndicator v-if="showThinking" />
+          <span v-else class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
+          <button v-if="canManageBots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">机器人</button>
+          <button v-if="!seated && !ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
         </div>
       </div>
       <div class="header-actions">
@@ -508,16 +517,6 @@ onUnmounted(() => {
 
     <main class="app-layout" :class="{ 'app-layout-auth': !session }">
       <section v-if="tableId" class="game-column game-column-table" aria-label="麻将牌桌">
-        <div class="table-topline">
-          <h2>{{ tableId }} 号房</h2>
-          <div class="table-tools">
-            <ThinkingIndicator v-if="showThinking" />
-            <span v-else class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
-            <button v-if="canManageBots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">机器人</button>
-            <button v-if="!seated && !ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
-          </div>
-        </div>
-
         <div class="arena" :class="{ 'result-arena': showResult }">
           <div class="table-rail" aria-hidden="true"><div class="table-felt"></div></div>
           <SeatInteractions
@@ -958,5 +957,25 @@ onUnmounted(() => {
   .result-arena .result-heading { padding: 8px 17px; }
   .dice-tray { gap: 6px; }
   .dice-scores li { max-width: 86px; font-size: 10px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .spectator-tiles {
+    --tile-width: clamp(23px, calc((100dvh - var(--table-bottom-inset)) * .09), 42px);
+    padding-block: 1px;
+  }
+  .result-arena .arena-content {
+    --table-reveal-size: clamp(15px, min(6dvh, 2.9vw), 28px);
+    --table-reveal-gap: 2px;
+    grid-template-areas: 'center center' 'west north' 'south east';
+    grid-template-rows: auto auto auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 8px;
+  }
+  .result-arena .arena-table > .seat-north,
+  .result-arena .south-zone { align-self: center; }
+  .result-arena .result-heading { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; }
+  .result-heading h3 { font-size: 20px; }
+  .result-heading p { font-size: 12px; }
 }
 </style>
