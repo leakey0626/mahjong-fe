@@ -191,7 +191,6 @@ ul { padding: 0; margin: 0; list-style: none; }
 .arena .discard-lane { background: #163c307d; }
 .arena .discard-lane-recent { background: #343f2a85; }
 .arena :is(.seat-hand-count, .seat-result-fan, .seat-result-unwon, .hand-heading-text, .discard-recent-empty),
-.arena .hand-scroll-tools > span,
 .arena .spectator-hand > strong {
   text-shadow: 0 1px 2px #102e21, 0 0 4px #102e21aa;
 }
@@ -395,15 +394,49 @@ input::placeholder { color: #8a7d6b; }
   .activity-list { max-height: 325px; overflow: auto; scrollbar-width: thin; }
 }
 
-@media (min-width: 1021px) and (max-height: 800px) {
+@media (min-width: 571px) and (max-height: 800px) {
   .app-header { min-height: 60px; padding-block: 6px; }
   .brand-mark { width: 41px; height: 41px; }
   .app-layout { padding-top: 9px; }
   .game-column { gap: 7px; }
   .table-topline { min-height: 35px; }
   .arena-content { min-height: 443px; grid-template-rows: auto minmax(116px, 1fr) auto; row-gap: 8px; padding-block: 19px 22px; }
+  .arena-content:has(.hand-area) { min-height: 0; }
   .table-center { min-height: 116px; }
   .action-dock { min-height: 62px; padding-block: 8px; }
+}
+
+@media (min-width: 571px) and (min-height: 521px) and (max-height: 680px) {
+  .app-header { min-height: 54px; }
+  .table-tools .button { min-height: 33px; }
+  .arena-content:has(.hand-area) {
+    grid-template-rows: auto minmax(100px, 1fr) auto;
+    padding-block: 15px;
+  }
+  .arena-content:has(.hand-area) .table-center { min-height: 100px; }
+  .arena-content:has(.hand-area) .seat-tile-stack { display: none; }
+}
+
+@media (min-width: 571px) and (max-height: 800px), (orientation: landscape) and (max-height: 520px), (max-width: 570px) and (max-height: 650px) {
+  .south-zone:has(.hand-area) {
+    grid-template:
+      'player hand-heading' auto
+      'hand-received hand-received' auto
+      'hand-tiles hand-tiles' auto / minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 0;
+  }
+  .south-zone:has(.hand-area) > .seat-south { grid-area: player; justify-self: stretch; }
+  .south-zone .hand-area { display: contents; }
+  .hand-area .exchange-received { grid-area: hand-received; margin-block: 3px 0; }
+}
+
+@media (max-width: 570px), (max-height: 800px) {
+  .game-column:has(.table-id) .action-dock-anchor {
+    position: sticky;
+    z-index: 10;
+    inset-block-end: max(5px, env(safe-area-inset-bottom));
+  }
 }
 
 @media (max-width: 570px) {
@@ -428,10 +461,6 @@ input::placeholder { color: #8a7d6b; }
   .table-felt::after { inset: 4px; }
   .arena-content { min-height: 380px; grid-template-rows: auto minmax(132px, 1fr) auto; grid-template-columns: minmax(48px, 60px) minmax(0, 1fr) minmax(48px, 60px); row-gap: 7px; padding: 15px 13px 18px; }
   .table-center { min-height: 132px; gap: 5px; }
-  .arena-content:has(.discard-river) {
-    grid-template-areas: 'north north north' 'west center east' 'river river river' 'south south south';
-    grid-template-rows: auto minmax(75px, 1fr) auto auto;
-  }
   .table-center:has(.discard-river) { display: contents; }
   .table-readout { gap: 3px 6px; padding: 4px 6px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .table-readout strong { font-size: calc(14px + var(--table-font-increase, 0px)); }
@@ -446,12 +475,45 @@ input::placeholder { color: #8a7d6b; }
   .panel { padding: 13px; }
 }
 
+@media (max-width: 570px) and (orientation: portrait) {
+  .table-topline { flex-wrap: wrap; gap: 4px 8px; }
+  .table-heading h2 { font-size: calc(19px + var(--table-font-increase, 0px)); }
+  .table-tools { justify-content: flex-end; margin-inline-start: auto; }
+  .arena-content:has(.discard-river) {
+    grid-template:
+      'west north east' auto
+      'center center center' auto
+      'river river river' auto
+      'south south south' auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    min-height: 0;
+    padding: 12px 10px 13px;
+  }
+  .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-plate {
+    flex-direction: row;
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
+    gap: 4px;
+    padding: 3px 4px;
+    text-align: start;
+  }
+  .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-portrait { width: 23px; height: 23px; }
+  .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-name { font-size: calc(11px + var(--table-font-increase, 0px)); }
+  .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-tile-stack { display: none; }
+}
+
+@media (max-width: 570px) and (max-height: 650px) and (orientation: portrait) {
+  .arena-content:has(.discard-river) { row-gap: 5px; }
+  .south-zone:has(.hand-area) > .seat-south { justify-self: start; }
+}
+
 @media (orientation: landscape) and (max-height: 520px) {
   .app-shell {
     padding: 0 max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
       max(8px, env(safe-area-inset-left));
   }
-  .app-header { min-height: 41px; gap: 8px; padding-block: max(3px, env(safe-area-inset-top)) 3px; }
+  .app-header { min-height: 39px; gap: 8px; padding-block: max(3px, env(safe-area-inset-top)) 3px; }
   .brand { gap: 6px; }
   .brand-mark { width: 31px; height: 31px; border-radius: 8px; }
   .brand-mark .mahjong-tile { --tile-width: 14px; }
@@ -481,6 +543,7 @@ input::placeholder { color: #8a7d6b; }
       'south south south south south' auto /
       minmax(61px, 12%) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(61px, 12%);
   }
+  .arena-content:has(.discard-river) .arena-table > :is(.seat-west, .seat-east) { align-self: start; }
   .arena-content:has(.discard-river) .table-center { display: contents; }
   .arena-content:has(.hand-area):not(:has(.discard-river)) {
     grid-template:
@@ -493,18 +556,6 @@ input::placeholder { color: #8a7d6b; }
   .table-readout { gap: 3px 5px; padding: 4px 6px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .table-readout strong { font-size: calc(15px + var(--table-font-increase, 0px)); }
   .south-zone { gap: 4px; }
-  .south-zone:has(.hand-area) {
-    grid-template:
-      'player hand-heading' auto
-      'hand-received hand-received' auto
-      'hand-zoom-tools hand-zoom-tools' auto
-      'hand-tiles hand-tiles' auto / minmax(0, 1fr) auto;
-    align-items: center;
-    row-gap: 0;
-  }
-  .south-zone:has(.hand-area) > .seat-south { grid-area: player; justify-self: stretch; }
-  .south-zone .hand-area { display: contents; }
-  .hand-area .exchange-received { grid-area: hand-received; margin-block: 3px 0; }
   .action-dock { min-height: 46px; gap: 4px 8px; padding: 4px 7px; }
   .dock-copy { flex-basis: 115px; gap: 2px; }
   .dock-copy h3 { font-size: calc(13px + var(--table-font-increase, 0px)); }
@@ -512,8 +563,23 @@ input::placeholder { color: #8a7d6b; }
   .dock-actions .button { min-width: 40px; min-height: 36px; padding-inline: 8px; }
 }
 
+@media (orientation: landscape) and (max-height: 340px) {
+  .arena-content:has(.discard-river) .arena-table > .seat-north { flex-direction: row; }
+  .arena-content:has(.discard-river) .arena-table > .seat-north .seat-hand-display { width: auto; }
+  .arena-content { padding-block: 6px; }
+}
+
+@media (orientation: landscape) and (max-height: 280px) {
+  .app-header { min-height: 37px; }
+  .arena-content { padding-block: 5px; row-gap: 3px; }
+  .arena-content .seat-south .seat-tag { padding-block: 0; }
+  .action-dock { min-height: 38px; padding-block: 3px; }
+  .dock-actions .button { min-height: 31px; }
+  .game-column:has(.table-id) .action-dock-anchor { inset-block-end: max(2px, env(safe-area-inset-bottom)); }
+}
+
 @supports (grid-template-columns: subgrid) {
-  @media (orientation: landscape) and (min-width: 620px) and (max-height: 520px) {
+  @media (orientation: landscape) and (min-width: 550px) and (max-height: 520px) {
     .app-shell:has(.hand-area) {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
@@ -546,113 +612,11 @@ input::placeholder { color: #8a7d6b; }
       padding-block-start: env(safe-area-inset-top);
     }
     .app-shell:has(.hand-area) .table-heading { flex-wrap: nowrap; gap: 5px; }
-    .app-shell:has(.hand-area) .table-heading h2 { font-size: calc(16px + var(--table-font-increase, 0px)); white-space: nowrap; }
-    .app-shell:has(.hand-area) .table-id { white-space: nowrap; }
+    .app-shell:has(.hand-area) .table-heading h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(16px + var(--table-font-increase, 0px)); white-space: nowrap; }
+    .app-shell:has(.hand-area) .table-id { flex: none; max-width: 75px; white-space: nowrap; }
     .app-shell:has(.hand-area) .arena { grid-area: board / 1 / auto / -1; }
     .app-shell:has(.hand-area) .action-dock-anchor { grid-area: actions / 1 / auto / -1; }
     .app-shell:has(.hand-area) .sidebar { grid-area: sidebar / 1 / auto / -1; }
-  }
-}
-
-@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
-  html:has(.app-shell .hand-area) {
-    --game-dock-bottom: max(12px, env(safe-area-inset-bottom));
-    scroll-padding-block-end: calc(var(--mahjong-dock-reserve, 54px) + var(--game-dock-bottom));
-  }
-
-  .app-shell:has(.hand-area) {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    block-size: 100dvh;
-    min-block-size: 0;
-  }
-
-  .app-shell:has(.hand-area) .app-layout {
-    grid-template-rows: minmax(0, 1fr) 0;
-    row-gap: 0;
-  }
-
-  .app-shell:has(.hand-area) .game-column {
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    align-self: stretch;
-    align-content: stretch;
-  }
-
-  .app-shell:has(.hand-area) .arena {
-    container-type: size;
-    display: grid;
-    min-block-size: 0;
-  }
-
-  .app-shell:has(.hand-area) .arena-content {
-    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
-    align-items: stretch;
-  }
-
-  .app-shell:has(.hand-area) .arena-table {
-    display: grid;
-    grid-template: 'west north center east' auto /
-      minmax(61px, 12%) minmax(0, 1fr) minmax(0, 1fr) minmax(61px, 12%);
-    align-content: start;
-    align-items: center;
-    gap: 4px 5px;
-    min-block-size: 0;
-    padding-block-start: 2px;
-    overflow-y: auto;
-    scrollbar-width: thin;
-  }
-
-  .app-shell:has(.hand-area) .arena-table:has(.discard-river) {
-    grid-template:
-      'west wall north recent east' auto
-      'west river river river east' auto /
-      minmax(61px, 12%) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(61px, 12%);
-  }
-
-  .app-shell:has(.hand-area) .arena-table:has(.discard-river) > :is(.seat-west, .seat-east) { align-self: start; }
-
-  .app-shell:has(.hand-area) .south-zone { grid-area: 2 / 1; }
-  .south-zone:has(.hand-expanded) {
-    grid-template:
-      'player hand-heading hand-zoom-tools' auto
-      'hand-received hand-received hand-received' auto
-      'hand-tiles hand-tiles hand-tiles' auto / minmax(0, 1fr) auto auto;
-  }
-  .south-zone:has(.exchange-received) { --hand-layout-reserve: 134px; }
-
-  .app-shell:has(.hand-area) .action-dock-anchor {
-    min-block-size: max(46px, var(--dock-height));
-  }
-
-  .app-shell:has(.hand-area) .action-dock {
-    position: fixed;
-    z-index: 10;
-    inset: auto max(8px, env(safe-area-inset-right)) var(--game-dock-bottom)
-      max(8px, env(safe-area-inset-left));
-  }
-
-  .app-shell:has(.hand-area) .sidebar {
-    padding-block: 10px calc(var(--mahjong-dock-reserve, 54px) + var(--game-dock-bottom));
-  }
-
-  @media (max-height: 275px) {
-    .app-shell:has(.hand-area) .south-zone {
-      max-block-size: max(0px, calc(100cqh - 14px));
-      overflow-y: auto;
-    }
-  }
-
-  @supports (grid-template-columns: subgrid) {
-    @media (min-width: 620px) {
-      .app-shell:has(.hand-area) {
-        grid-template-rows: [masthead] auto [board] minmax(0, 1fr) [actions] auto [sidebar] 0;
-      }
-
-      .app-shell:has(.hand-area) :is(.app-layout, .game-column) {
-        grid-template-rows: subgrid;
-        row-gap: 4px;
-      }
-    }
   }
 }
 

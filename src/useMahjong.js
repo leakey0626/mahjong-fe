@@ -6,6 +6,7 @@ import { ArenaAudio } from './domain/tex-audio.js'
 const SESSION_KEY = 'mahjong-session'
 const PERSPECTIVE_KEY = 'mahjong-spectator'
 const soundFiles = { 20: 'deal', 25: 'action' }
+const SEAT_ACTION_DURATION = 1650
 
 function storedSession() {
   try {
@@ -32,6 +33,7 @@ export function useMahjong() {
   const clockOffset = ref(0)
   const coins = ref(null)
   const lastSettlement = ref(null)
+  const seatActions = ref({})
   const audio = new ArenaAudio()
   const audioSettings = ref({
     music: audio.enabled('music'),
@@ -50,6 +52,7 @@ export function useMahjong() {
   let eventCursor = 0
   const activityNames = new Map()
   const heardEvents = new Set()
+  const seatActionTimers = new Map()
 
   function setTableLink(id = '') {
     const url = new URL(location.href)
@@ -90,8 +93,26 @@ export function useMahjong() {
     pollController = null
   }
 
+  function clearSeatActions() {
+    for (const timer of seatActionTimers.values()) clearTimeout(timer)
+    seatActionTimers.clear()
+    seatActions.value = {}
+  }
+
+  function showSeatAction(event) {
+    const { seat_index: seat, kind } = event.payload
+    const action = event.kind === 32 ? 'win' : kind === 1 ? 'pong' : 'kong'
+    seatActions.value[seat] = { seq: event.seq, action }
+    clearTimeout(seatActionTimers.get(seat))
+    seatActionTimers.set(seat, setTimeout(() => {
+      delete seatActions.value[seat]
+      seatActionTimers.delete(seat)
+    }, SEAT_ACTION_DURATION))
+  }
+
   function resetSession(message = '') {
     stopPoll()
+    clearSeatActions()
     avatarController?.abort()
     epoch += 1
     session.value = null
@@ -115,6 +136,7 @@ export function useMahjong() {
     const previous = view.value
     const changedTable = previous?.table_id !== next.table_id
     const resetHistory = changedTable || (previous && next.seq < previous.seq)
+    if (resetHistory || previous?.hand?.hand_id !== next.hand?.hand_id) clearSeatActions()
     if (resetHistory) {
       activity.value = []
       lastSettlement.value = null
@@ -143,24 +165,37 @@ export function useMahjong() {
     if (entries.length) {
       activity.value = [...entries, ...activity.value].sort((older, newer) => newer.seq - older.seq).slice(0, 32)
     }
-    const recentSounds = events.filter((event) => (soundFiles[event.kind] || event.kind === 26 || event.kind === 32)
+    const recentSounds = events.filter((event) => (soundFiles[event.kind] || [26, 31, 32].includes(event.kind))
       && event.at >= next.server_time - 2 && !heardEvents.has(event.seq))
     for (const event of recentSounds) heardEvents.add(event.seq)
     while (heardEvents.size > 128) heardEvents.delete(heardEvents.values().next().value)
-    if (!quiet && !changedTable) {
-      const win = recentSounds.some((event) => event.kind === 32)
+    if (!quiet && !resetHistory) {
+      const seatEvents = recentSounds.filter((event) => (event.kind === 31 || event.kind === 32)
+        && event.payload?.hand_id === next.hand?.hand_id)
+      for (const event of seatEvents) showSeatAction(event)
+      const meld = seatEvents.some((event) => event.kind === 31)
+      const win = seatEvents.some((event) => event.kind === 32)
       const myTurn = recentSounds.some((event) => event.kind === 26 && event.payload?.seat_index === next.my_seat)
       const latestSound = recentSounds.findLast((event) => soundFiles[event.kind])
-      if (win) audio.effect('win')
-      else if (myTurn) audio.playTurnCue()
-      else if (latestSound) audio.effect(soundFiles[latestSound.kind])
+      if (meld) audio.effect('meld')
+      if (win) audio.effect('win', meld ? 210 : 0)
+      if (!meld && !win) {
+        if (myTurn) audio.playTurnCue()
+        else if (latestSound) audio.effect(soundFiles[latestSound.kind])
+      }
     }
     const settled = events.findLast((event) => event.kind === 27 && event.payload?.settlement)
     if (next.hand?.settlement) {
       const resultSeats = next.hand.players?.length ? next.hand.players : next.seats
-      lastSettlement.value = { settlement: next.hand.settlement, seats: resultSeats, seq: next.seq }
+      lastSettlement.value = { settlement: next.hand.settlement, seats: resultSeats, wins: next.hand.wins, seq: next.seq }
     } else if (settled && settled.seq > (lastSettlement.value?.seq || 0)) {
-      lastSettlement.value = { settlement: settled.payload.settlement, seats: next.seats, seq: settled.seq }
+      const settledHand = previous?.hand?.hand_id === settled.payload.settlement.hand_id ? previous.hand : null
+      lastSettlement.value = {
+        settlement: settled.payload.settlement,
+        seats: settledHand?.players?.length ? settledHand.players : next.seats,
+        wins: settledHand?.wins,
+        seq: settled.seq,
+      }
     }
     if (next.my_coins !== undefined) coins.value = next.my_coins
     if (next.server_time) clockOffset.value = next.server_time - Math.floor(Date.now() / 1000)
@@ -458,13 +493,14 @@ export function useMahjong() {
   onUnmounted(() => {
     stopped = true
     stopPoll()
+    clearSeatActions()
     avatarController?.abort()
     audio.destroy()
     document.removeEventListener('visibilitychange', visibilityChanged)
   })
 
   return {
-    session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, sound, audioSettings,
+    session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
     authenticate, logout, loadAvatar, saveAvatar, createTable, observe, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
   }
 }

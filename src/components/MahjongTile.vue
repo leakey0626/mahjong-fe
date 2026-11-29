@@ -85,6 +85,14 @@ function markColor(index) {
 </template>
 
 <style scoped>
+@font-face {
+  font-family: 'Noto Sans TC';
+  src: url('/fonts/noto-sans-tc-black-wan.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}
+
 .mahjong-tile {
   --tile-default: clamp(22px, 2.3vw, 31px);
   position: relative;
@@ -117,9 +125,9 @@ function markColor(index) {
   gap: .015em;
   width: 100%;
   height: 100%;
-  font-family: 'Songti SC', 'Noto Serif CJK SC', SimSun, serif;
+  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
   font-weight: 900;
-  line-height: 1.04;
+  line-height: 1;
 }
 
 .tile-character span:last-child { color: #ad342e; }

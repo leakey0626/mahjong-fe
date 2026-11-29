@@ -77,7 +77,7 @@ function enterOnFirstTap(event) {
   const target = event.target
   if (triedOnTap || isEntering.value || !event.isTrusted || !touch.matches || portrait.matches || isInstalled.value) return
   if (event.defaultPrevented || navigator.userActivation?.isActive === false) return
-  if (target instanceof Element && target.closest('input, textarea, select, label, [contenteditable], dialog, [data-fullscreen-control]')) return
+  if (target instanceof Element && target.closest('button, a, input, textarea, select, label, [contenteditable], dialog')) return
   triedOnTap = true
   enterFullscreen()
 }

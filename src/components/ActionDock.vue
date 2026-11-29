@@ -1,8 +1,7 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MahjongTile from './MahjongTile.vue'
 
-const props = defineProps({
+defineProps({
   active: Boolean,
   title: { type: String, required: true },
   description: { type: String, default: '' },
@@ -12,34 +11,11 @@ const props = defineProps({
   claimSource: { type: String, default: '' },
   notice: { type: String, default: '' },
 })
-
-const dock = ref(null)
-const height = ref(0)
-let resizeObserver
-
-function measureDock() {
-  height.value = Math.ceil(dock.value.getBoundingClientRect().height)
-}
-
-watch(height, (dockHeight) => {
-  document.documentElement.style.setProperty('--mahjong-dock-reserve', `${dockHeight + 8}px`)
-}, { flush: 'post' })
-
-onMounted(() => {
-  measureDock()
-  resizeObserver = new ResizeObserver(measureDock)
-  resizeObserver.observe(dock.value)
-})
-
-onBeforeUnmount(() => {
-  resizeObserver?.disconnect()
-  document.documentElement.style.removeProperty('--mahjong-dock-reserve')
-})
 </script>
 
 <template>
-  <div class="action-dock-anchor" :class="{ 'action-dock-timed': active }" :style="{ '--dock-height': `${height}px` }">
-    <div ref="dock" class="action-dock">
+  <div class="action-dock-anchor">
+    <div class="action-dock">
       <div class="dock-copy" aria-live="polite">
         <div v-if="active && claimTile" class="dock-claim">
           <MahjongTile :tile="claimTile" size="mini" />
@@ -124,42 +100,13 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 570px) and (orientation: portrait) {
-  :global(html:has(.action-dock-timed)) {
-    scroll-padding-block-end: var(--mahjong-dock-reserve, 0px);
-  }
+  .dock-claim { --tile-width: 23px; gap: 5px; }
+  .dock-copy { flex-basis: 95px; }
+  .dock-actions { justify-content: flex-end; margin-inline-start: auto; }
+  .dock-actions :deep(.button) { min-width: 36px; min-height: 40px; padding-inline: 5px; }
+}
 
-  .action-dock-timed {
-    min-height: var(--dock-height, 0px);
-  }
-
-  .action-dock-timed > .action-dock {
-    position: fixed;
-    z-index: 10;
-    inset: auto 0 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 6px 10px;
-    padding: 8px max(10px, env(safe-area-inset-right))
-      calc(9px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-    border-width: 1px 0 0;
-    border-radius: 12px 12px 0 0;
-    box-shadow: 0 -4px 16px #59401c24, inset 0 1px #fffaf0;
-  }
-
-  .action-dock-timed .dock-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
-    gap: 5px;
-  }
-
-  .action-dock-timed .dock-actions :deep(.button) {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .action-dock-timed .dock-notice {
-    grid-column: 1 / -1;
-  }
+@media (orientation: landscape) and (max-height: 280px) {
+  .dock-claim { --tile-width: 22px; }
 }
 </style>

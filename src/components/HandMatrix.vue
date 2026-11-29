@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onUnmounted, ref, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import MahjongTile from './MahjongTile.vue'
 import {
   HAND_COLUMNS, HAND_ROWS, emptyHandLayout, insertHandTile, reconcileHandLayout, sortHandLayout, tileFace,
@@ -19,8 +19,6 @@ const props = defineProps({
 const emit = defineEmits(['select', 'discard', 'exchange-select'])
 const viewport = ref(null)
 const grid = ref(null)
-const gridId = useId()
-const expanded = ref(false)
 const cells = shallowRef(emptyHandLayout())
 const selectedId = ref(null)
 const exchangeIds = shallowRef([])
@@ -29,10 +27,11 @@ const activeCell = ref(HAND_COLUMNS * (HAND_ROWS - 1))
 const announcement = ref('')
 const drag = shallowRef(null)
 const suits = ['', '万', '条', '筒']
+const DOUBLE_TAP_MS = 350
 let nextId = 0
 let suppressClickUntil = 0
 let lastPointerType = ''
-let scrollFrame = 0
+let touchTap = null
 
 const rows = computed(() => Array.from({ length: HAND_ROWS }, (_, row) => (
   cells.value.slice(row * HAND_COLUMNS, (row + 1) * HAND_COLUMNS)
@@ -85,6 +84,7 @@ watch(
     if (reset) {
       selectExchange([])
       drag.value = null
+      touchTap = null
       activeCell.value = HAND_COLUMNS * (HAND_ROWS - 1)
       announcement.value = ''
     }
@@ -96,6 +96,8 @@ watch(() => props.exchangeActive, (active) => {
   selectEntry(null)
   if (!active) selectExchange([])
 }, { flush: 'post' })
+
+watch(() => props.canDiscard, () => { touchTap = null })
 
 function tileLabel(tile) {
   return `${tile.rank}${suits[tile.suit] ?? ''}`
@@ -138,31 +140,6 @@ function toggleExchange(entry) {
   }
 }
 
-async function toggleZoom() {
-  expanded.value = !expanded.value
-  await nextTick()
-  if (!expanded.value) return
-
-  const selectedCell = cells.value.findIndex((entry) => entry?.id === selectedId.value)
-  viewport.value?.scrollIntoView({ block: 'nearest' })
-  showCell(grid.value?.querySelector(`[data-hand-cell="${selectedCell < 0 ? activeCell.value : selectedCell}"]`))
-}
-
-function scrollToSide(side) {
-  if (viewport.value) viewport.value.scrollLeft = side === 'left' ? 0 : viewport.value.scrollWidth
-}
-
-function showCell(cell) {
-  const scroller = viewport.value
-  if (!expanded.value || !cell || !scroller) return
-  const bounds = cell.getBoundingClientRect()
-  const windowBounds = scroller.getBoundingClientRect()
-  if (bounds.left < windowBounds.left) scroller.scrollLeft -= windowBounds.left - bounds.left
-  if (bounds.right > windowBounds.right) scroller.scrollLeft += bounds.right - windowBounds.right
-  if (bounds.top < windowBounds.top) scroller.scrollTop -= windowBounds.top - bounds.top
-  if (bounds.bottom > windowBounds.bottom) scroller.scrollTop += bounds.bottom - windowBounds.bottom
-}
-
 function selectEntry(entry) {
   const id = entry?.id ?? null
   if (id === selectedId.value) return
@@ -175,7 +152,6 @@ function focusCell(index) {
   nextTick(() => {
     const cell = grid.value?.querySelector(`[data-hand-cell="${index}"]`)
     cell?.focus({ preventScroll: true })
-    showCell(cell)
   })
 }
 
@@ -205,23 +181,35 @@ function placeEntry(nextCells, destination) {
 function sortTiles() {
   if (props.disabled || drag.value?.moving) return
 
+  touchTap = null
   cells.value = sortHandLayout(cells.value)
   const selectedCell = cells.value.findIndex((entry) => entry?.id === selectedId.value)
   activeCell.value = selectedCell < 0 ? HAND_COLUMNS * (HAND_ROWS - 1) : selectedCell
   selectEntry(null)
-  scrollToSide('left')
   announcement.value = '手牌已按花色和点数整理'
 }
 
-function clickCell(index) {
+function clickCell(event, index) {
   if (props.disabled || performance.now() < suppressClickUntil) return
 
   const entry = cells.value[index]
+  const previousTap = touchTap
+  touchTap = null
   if (props.exchangeActive) {
     if (entry && props.exchangeEnabled) toggleExchange(entry)
     return
   }
   if (entry) {
+    // WebKit can report a touch-generated click as a mouse click.
+    const fromTouch = event.detail > 0 && lastPointerType === 'touch'
+    if (fromTouch && canDiscardEntry(entry)) {
+      const now = performance.now()
+      if (previousTap?.id === entry.id && now - previousTap.at <= DOUBLE_TAP_MS) {
+        discardEntry(entry)
+        return
+      }
+      touchTap = { id: entry.id, at: now }
+    }
     selectEntry(entry.id === selectedId.value ? null : entry)
     return
   }
@@ -230,11 +218,18 @@ function clickCell(index) {
   if (source >= 0) moveEntry(source, index)
 }
 
+function canDiscardEntry(entry) {
+  return entry && props.canDiscard && !props.exchangeActive && !restrictedDiscard(entry)
+}
+
 function discardCell(index) {
   const entry = cells.value[index]
-  if (!entry || lastPointerType !== 'mouse' || props.disabled || !props.canDiscard || performance.now() < suppressClickUntil) return
-  if (props.discardable && !props.discardable(entry.tile)) return
+  if (lastPointerType !== 'mouse' || props.disabled || performance.now() < suppressClickUntil || !canDiscardEntry(entry)) return
 
+  discardEntry(entry)
+}
+
+function discardEntry(entry) {
   selectEntry(entry)
   emit('discard', entry.tile)
 }
@@ -243,6 +238,7 @@ function onCellKey(event, index) {
   if (props.disabled) return
 
   if (event.key === 'Escape') {
+    touchTap = null
     if (props.exchangeEnabled) selectExchange([])
     selectEntry(null)
     return
@@ -268,9 +264,10 @@ function onCellKey(event, index) {
 }
 
 function startPointer(event, index) {
+  if (event.button !== 0 || !event.isPrimary) return
   suppressClickUntil = 0
   lastPointerType = event.pointerType
-  if (props.disabled || drag.value || !cells.value[index] || event.button !== 0 || !event.isPrimary) return
+  if (props.disabled || drag.value || !cells.value[index]) return
 
   const bounds = event.currentTarget.getBoundingClientRect()
   event.currentTarget.setPointerCapture(event.pointerId)
@@ -308,36 +305,13 @@ function pointerTarget(x, y) {
   return row * HAND_COLUMNS + column
 }
 
-function scrollWithDrag() {
-  scrollFrame = 0
-  const active = drag.value
-  const scroller = viewport.value
-  if (!expanded.value || !active?.moving || !scroller) return
-
-  const bounds = scroller.getBoundingClientRect()
-  if (active.y >= bounds.top && active.y <= bounds.bottom && active.x >= bounds.left && active.x <= bounds.right) {
-    const edge = 28
-    const left = Math.max(0, bounds.left + edge - active.x)
-    const right = Math.max(0, active.x - bounds.right + edge)
-    const top = Math.max(0, bounds.top + edge - active.y)
-    const bottom = Math.max(0, active.y - bounds.bottom + edge)
-    const beforeX = scroller.scrollLeft
-    const beforeY = scroller.scrollTop
-    scroller.scrollLeft += (right - left) * .4
-    scroller.scrollTop += (bottom - top) * .4
-    if (scroller.scrollLeft !== beforeX || scroller.scrollTop !== beforeY) {
-      drag.value = { ...active, target: pointerTarget(active.x, active.y) }
-    }
-  }
-  scrollFrame = requestAnimationFrame(scrollWithDrag)
-}
-
 function movePointer(event) {
   const active = drag.value
   if (!active || event.pointerId !== active.pointerId) return
   const threshold = active.pointerType === 'mouse' ? 6 : 10
   if (!active.moving && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < threshold) return
 
+  touchTap = null
   drag.value = {
     ...active,
     moving: true,
@@ -345,7 +319,6 @@ function movePointer(event) {
     x: event.clientX,
     y: event.clientY,
   }
-  if (expanded.value && !scrollFrame) scrollFrame = requestAnimationFrame(scrollWithDrag)
 }
 
 function stopPointer(event) {
@@ -353,8 +326,7 @@ function stopPointer(event) {
   if (!active || event.pointerId !== active.pointerId) return
 
   drag.value = null
-  cancelAnimationFrame(scrollFrame)
-  scrollFrame = 0
+  if (event.type !== 'pointerup') touchTap = null
   if (!active.moving) return
 
   suppressClickUntil = performance.now() + 400
@@ -363,36 +335,22 @@ function stopPointer(event) {
     placeEntry(insertHandTile(cells.value, active.source, destination), destination)
   }
 }
-
-onUnmounted(() => cancelAnimationFrame(scrollFrame))
 </script>
 
 <template>
-  <section class="hand-matrix" :class="{ 'hand-expanded': expanded }" :style="{ '--occupied-rows': occupiedRows }" role="region" aria-label="我的手牌">
+  <section class="hand-matrix" :style="{ '--occupied-rows': occupiedRows }" role="region" aria-label="我的手牌">
     <div class="hand-heading">
       <div class="hand-heading-text">
         <strong>我的手牌</strong>
         <span class="hand-instruction">{{ exchangeActive ? '点选三张同花色的牌' : '拖动插入，或点选后移至空位' }}</span>
       </div>
-      <div class="hand-tools">
-        <button class="hand-tool hand-zoom" type="button" :aria-expanded="expanded" :aria-controls="gridId" :disabled="disabled" @click="toggleZoom">
-          {{ expanded ? '恢复全览' : '放大手牌' }}
-        </button>
-        <button class="hand-tool" type="button" :disabled="disabled || !tiles?.length" @click="sortTiles">
-          一键理牌
-        </button>
-      </div>
-    </div>
-
-    <div v-if="expanded" class="hand-scroll-tools">
-      <button type="button" class="hand-tool" :aria-controls="gridId" @click="scrollToSide('left')">看左侧</button>
-      <span>横滑空处查看其余手牌</span>
-      <button type="button" class="hand-tool" :aria-controls="gridId" @click="scrollToSide('right')">看右侧</button>
+      <button class="hand-tool" type="button" :disabled="disabled || !tiles?.length" @click="sortTiles">
+        一键理牌
+      </button>
     </div>
 
     <div ref="viewport" class="hand-viewport">
       <div
-        :id="gridId"
         ref="grid"
         class="hand-grid"
         :class="{ 'has-selection': selectedId !== null && !disabled, 'is-reordering': movingEntry }"
@@ -422,7 +380,7 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
               class="hand-cell"
               type="button"
               @focus="activeCell = rowIndex * HAND_COLUMNS + columnIndex"
-              @click="clickCell(rowIndex * HAND_COLUMNS + columnIndex)"
+              @click="clickCell($event, rowIndex * HAND_COLUMNS + columnIndex)"
               @dblclick="discardCell(rowIndex * HAND_COLUMNS + columnIndex)"
               @keydown="onCellKey($event, rowIndex * HAND_COLUMNS + columnIndex)"
               @pointerdown="startPointer($event, rowIndex * HAND_COLUMNS + columnIndex)"
@@ -480,20 +438,6 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
   min-width: 0;
 }
 
-.hand-tools, .hand-scroll-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-}
-
-.hand-scroll-tools {
-  margin-bottom: 4px;
-  color: var(--hand-muted, #d8cbac);
-  font-size: calc(12px + var(--table-font-increase, 0px));
-  text-align: center;
-}
-
 .hand-heading strong {
   font-size: calc(13px + var(--table-font-increase, 0px));
   white-space: nowrap;
@@ -531,31 +475,7 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
   cursor: default;
 }
 
-.hand-matrix:not(.hand-expanded) .hand-zoom { display: none; }
-
 .hand-viewport { container-type: inline-size; }
-
-.hand-expanded {
-  --hand-zoom-tile: 44px;
-  --hand-row-gap: 4px;
-}
-
-.hand-expanded .hand-viewport {
-  overflow-x: auto;
-  padding-block: 2px 4px;
-  overscroll-behavior-inline: contain;
-  scroll-margin-block-end: 94px;
-  scrollbar-color: #c4b688 #1f473b;
-  scrollbar-width: thin;
-}
-
-.hand-expanded .hand-grid { width: max-content; }
-.hand-expanded .hand-row {
-  --hand-cell-gap: 4px;
-  --tile-width: var(--hand-zoom-tile);
-  grid-template-columns: repeat(14, var(--hand-zoom-tile));
-}
-.hand-expanded .hand-cell:not(.has-tile) { touch-action: pan-x pan-y; }
 
 .hand-grid {
   display: grid;
@@ -694,12 +614,11 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
 }
 
 @media (max-width: 570px) {
-  .hand-matrix:not(.hand-expanded) .hand-zoom { display: inline-block; }
   .hand-tool { min-height: 44px; padding-inline: 7px; }
 }
 
 @media (orientation: landscape) {
-  .hand-matrix { --empty-hand-row-height: clamp(18px, 4dvh, 28px); }
+  .hand-matrix { --empty-hand-row-height: clamp(12px, 3dvh, 22px); }
 
   .hand-row:not(:has(.has-tile)) .hand-cell {
     min-height: var(--empty-hand-row-height);
@@ -712,40 +631,40 @@ onUnmounted(() => cancelAnimationFrame(scrollFrame))
   }
 }
 
-@media (orientation: landscape) and (max-height: 520px) {
+@media (max-width: 570px) and (orientation: portrait) {
+  .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 2px; --hand-tile-cap: 21px; }
+  .hand-viewport { width: min(100%, 320px); margin-inline: auto; }
+  .hand-row:not(:has(.has-tile)) .hand-cell { min-height: 14px; aspect-ratio: auto; }
+}
+
+@media (min-width: 571px) and (max-height: 800px), (orientation: landscape) and (max-height: 520px), (max-width: 570px) and (max-height: 650px) {
   .hand-matrix { --hand-column-gap: 2px; --hand-row-gap: 2px; display: contents; }
   .hand-heading { grid-area: hand-heading; margin: 0; gap: 4px 8px; }
   .hand-heading-text { column-gap: 6px; }
   .hand-heading strong { font-size: calc(12px + var(--table-font-increase, 0px)); }
   .hand-instruction { font-size: calc(10px + var(--table-font-increase, 0px)); }
   .hand-tool { min-height: 32px; padding-inline: 6px; }
-  .hand-scroll-tools { grid-area: hand-zoom-tools; margin: 3px 0 0; }
-  .hand-viewport { grid-area: hand-tiles; margin-top: 2px; }
-  .hand-expanded .hand-viewport { scroll-margin-block-end: 56px; }
+  .hand-viewport {
+    grid-area: hand-tiles;
+    justify-self: center;
+    width: min(100%, 14 * var(--hand-tile-cap, 42px) + 13 * var(--hand-column-gap));
+    margin-top: 2px;
+  }
+}
+
+@media (max-width: 570px) and (max-height: 650px) and (orientation: portrait) {
+  .hand-instruction { display: none; }
 }
 
 @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
-  .hand-matrix:not(.hand-expanded) .hand-zoom { display: inline-block; }
-  .hand-expanded :is(.hand-instruction, .hand-scroll-tools > span) { display: none; }
-  .hand-expanded .hand-scroll-tools { margin: 0 0 0 4px; }
-
-  .hand-viewport {
-    /* Size the occupied rows from the space left inside the table. */
-    --empty-rows-height: calc((3 - var(--occupied-rows)) * var(--empty-hand-row-height));
-    --fitted-tile-width: max(16px, calc((100cqh - var(--hand-layout-reserve, 102px) - var(--empty-rows-height)) * .76 / var(--occupied-rows)));
-    justify-self: center;
-    inline-size: min(100%, calc(14 * var(--fitted-tile-width) + 13 * var(--hand-column-gap)));
+  .hand-matrix {
+    --empty-hand-row-height: 12px;
+    --hand-tile-cap: max(19px, min(8dvh, 32px, calc((100dvh - 204px) * .76 / var(--occupied-rows))));
   }
+}
 
-  .hand-expanded .hand-viewport {
-    inline-size: 100%;
-    max-block-size: max(66px, calc(100cqh - var(--hand-layout-reserve, 102px)));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .hand-expanded .hand-row {
-    --hand-zoom-tile: max(44px, calc(min(var(--fitted-tile-width), (100cqw - 13 * var(--hand-column-gap)) / 14) * 1.2));
-  }
+@media (orientation: landscape) and (max-height: 280px) {
+  .hand-matrix { --empty-hand-row-height: 10px; --hand-row-gap: 1px; }
+  .hand-viewport { margin-top: 0; }
 }
 </style>

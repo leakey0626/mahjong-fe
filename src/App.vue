@@ -14,12 +14,12 @@ import TableDice from './components/TableDice.vue'
 import ThinkingIndicator from './components/ThinkingIndicator.vue'
 import {
   CLAIM_LABELS, COMMAND, DICE_STAGE, EXCHANGE_DIRECTIONS, PHASE, PHASE_LABELS, REASONS, SUITS,
-  playerName, portraitIndex, portraitNames, portraitUrl, signed, tileName,
+  playerName, portraitIndex, portraitNames, portraitUrl, signed, tileName, winSourceName,
 } from './game.js'
 import { useMahjong } from './useMahjong.js'
 
 const {
-  session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, sound, audioSettings,
+  session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
   authenticate, logout, loadAvatar, saveAvatar, createTable, observe, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
 } = useMahjong()
 
@@ -173,9 +173,10 @@ const positions = computed(() => {
       ? { ...liveSeat, ...player, status: 1 }
       : { ...liveSeat, has_dingque: showHand.value && liveSeat.has_dingque }
     const winIndex = showHand.value ? hand.value.wins?.findIndex((item) => item.seat === index) ?? -1 : -1
+    const win = winIndex < 0 ? null : hand.value.wins[winIndex]
     return {
-      position, seat, player, liveSeat,
-      win: winIndex < 0 ? null : hand.value.wins[winIndex],
+      position, seat, player, liveSeat, win,
+      winSource: win ? winSourceName(win, hand.value.players?.length ? hand.value.players : seats.value) : '',
       winRank: winIndex + 1,
       settlement: showResult.value ? hand.value.settlement?.entries?.find((entry) => entry.seat_index === index) : null,
     }
@@ -251,7 +252,7 @@ const dock = computed(() => {
     const required = discardRequiredSuit.value ? `先打缺门的${SUITS[discardRequiredSuit.value - 1]}牌` : ''
     const text = selectedTile.value && !discardable(selectedTile.value)
       ? `${tileName(selectedTile.value)}暂不可打，${required}`
-      : required || '点选手牌，再点出牌。'
+      : required || '双击手牌，或点选后点出牌。'
     return { title: '轮到你出牌', text }
   }
   if (phase.value === PHASE.PLAYING) return { title: `等待 ${names.value[hand.value.acting_seat]} 出牌`, text: '可以继续整理你的手牌。' }
@@ -521,7 +522,8 @@ onUnmounted(() => {
             <span v-if="tableId" class="table-id" :title="tableId">{{ tableId }}</span>
           </div>
           <div class="table-tools">
-            <span class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
+            <ThinkingIndicator v-if="showThinking" />
+            <span v-else class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
             <button v-if="canManageBots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">机器人</button>
             <button v-if="tableId && !ended" type="button" class="button quiet" @click="shareTable">
               <svg class="button-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
@@ -539,15 +541,15 @@ onUnmounted(() => {
             :can-send="seated && !pendingLeave && !ended && enabled" :sound="sound" :play-interaction="playInteraction"
             @send="sendInteraction" @switch-view="setSpectatorSeat" @remove-bot="openBotRemoval"
           />
-          <ThinkingIndicator v-if="showThinking" class="arena-thinking" />
           <div class="arena-content">
             <div class="arena-table">
               <SeatPanel
-                v-for="{ position, seat, liveSeat, player, win, winRank, settlement } in opponentPositions"
+                v-for="{ position, seat, liveSeat, player, win, winRank, winSource, settlement } in opponentPositions"
                 :key="position"
                 :class="`seat-${position}`"
                 :seat="seat" :player="player" :position="position"
-                :ended="showResult" :win="win" :win-rank="winRank" :settlement="settlement"
+                :ended="showResult" :win="win" :win-rank="winRank" :win-source="winSource" :settlement="settlement"
+                :latest-action="seatActions[seat.seat_index]"
                 :exchange-target="exchangeTargetSeat === seat.seat_index"
                 :active="seatActive(seat)"
                 :dealer="diceActive && seat.seat_index === prehand.dealer_seat"
@@ -605,7 +607,8 @@ onUnmounted(() => {
               <SeatPanel
                 class="seat-south" :seat="south.seat" :player="south.player" position="south"
                 :self="isOwnSeat(south.seat)" :viewing="spectatorSeat === south.seat.seat_index" :active="seatActive(south.seat)"
-                :ended="showResult" :win="south.win" :win-rank="south.winRank" :settlement="south.settlement"
+                :ended="showResult" :win="south.win" :win-rank="south.winRank" :win-source="south.winSource" :settlement="south.settlement"
+                :latest-action="seatActions[south.seat.seat_index]"
                 :dealer="diceActive && south.seat.seat_index === prehand.dealer_seat"
                 :ready="showReadiness && !showResult ? south.seat.ready : null"
                 :score="playerScore(south.seat)" :can-join="canJoin && enabled && !south.seat.status"
@@ -873,7 +876,7 @@ onUnmounted(() => {
         </template>
         <template v-if="modal === 'settlement' && lastSettlement">
           <p class="muted">{{ REASONS[lastSettlement.settlement.reason] }}</p>
-          <SettlementDetails :settlement="lastSettlement.settlement" :seats="lastSettlement.seats" :user-id="session?.userId" />
+          <SettlementDetails :settlement="lastSettlement.settlement" :seats="lastSettlement.seats" :wins="lastSettlement.wins" :user-id="session?.userId" />
         </template>
         <template v-if="modal === 'balance' && account && !modalLoading">
           <p>当前金币 <strong>{{ account.ledger.resource }}</strong></p>
@@ -925,14 +928,6 @@ onUnmounted(() => {
 }
 
 .exchange-received strong { margin-right: 3px; font-size: calc(12px + var(--table-font-increase, 0px)); }
-
-.arena-thinking {
-  position: absolute;
-  z-index: 2;
-  top: clamp(13px, 1.7vw, 24px);
-  left: clamp(14px, 2vw, 30px);
-  pointer-events: none;
-}
 
 .dice-tray {
   display: grid;

@@ -45,6 +45,21 @@ export function playerName(seats, index) {
   return seats.find((seat) => seat.seat_index === index)?.nickname || `${index + 1} 号位`
 }
 
+export function fanName(name) {
+  return name === '对对胡' ? '碰碰胡' : name
+}
+
+export function winSourceName(win, seats) {
+  if (win?.self_draw || !Number.isInteger(win?.from_seat) || win.from_seat < 0) return ''
+  return playerName(seats, win.from_seat)
+}
+
+export function winLabel(win, seats) {
+  if (win?.self_draw) return '自摸'
+  const source = winSourceName(win, seats)
+  return source ? `${source}点炮` : '胡牌'
+}
+
 export function describeEvent(event, nickname) {
   const p = event.payload
   const name = nickname || `${p?.seat_index + 1} 号位`

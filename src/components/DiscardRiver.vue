@@ -155,6 +155,8 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   max-width: 100%;
 }
 
+.discard-header .table-readout { flex: none; white-space: nowrap; }
+
 .discard-recent {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -229,13 +231,18 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 
 @keyframes discard-in { from { opacity: .5; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
-@media (min-width: 1021px) and (max-height: 800px) {
-  .discard-river { --river-tile-width: clamp(22px, 2.2vw, 27px); }
+@media (min-width: 571px) and (max-height: 800px) {
+  .discard-river { --river-tile-width: clamp(18px, 2vw, 24px); }
+}
+
+@media (min-width: 571px) and (max-height: 680px) {
+  .discard-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discard-lane { grid-template-columns: minmax(0, 54px) minmax(0, 1fr); }
 }
 
 @media (max-width: 570px) {
   .discard-river { --river-tile-width: 16px; display: contents; }
-  .discard-header { display: grid; justify-items: center; grid-area: center; justify-self: center; }
+  .discard-header { grid-area: center; justify-self: center; }
   .discard-lanes { grid-area: river; justify-self: center; }
   .discard-lane { grid-template-columns: minmax(0, 48px) minmax(0, 1fr); gap: 1px; padding-inline: 3px 1px; }
   .discard-owner { gap: 2px; font-size: calc(10px + var(--table-font-increase, 0px)); }
@@ -243,8 +250,12 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .discard-tiles { gap: 1px; }
 }
 
+@media (max-width: 570px) and (max-height: 650px) and (orientation: portrait) {
+  .discard-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (orientation: landscape) and (max-height: 520px) {
-  .discard-river { --river-tile-width: clamp(21px, 3.2vw, 24px); display: contents; }
+  .discard-river { --river-tile-width: clamp(16px, 5.1dvh, 22px); display: contents; }
   .discard-header { display: contents; }
   .table-readout { grid-area: wall; justify-self: end; }
   .discard-recent { grid-area: recent; justify-items: start; min-height: 0; }
@@ -254,5 +265,9 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .discard-owner { gap: 2px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .discard-direction { width: 10px; }
   .discard-tiles { gap: 1px; min-height: calc(var(--river-tile-width) / .76 + 4px); padding: 2px; }
+}
+
+@media (orientation: landscape) and (max-height: 280px) {
+  .discard-river { --river-tile-width: 14px; }
 }
 </style>

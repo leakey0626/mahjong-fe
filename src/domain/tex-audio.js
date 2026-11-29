@@ -5,7 +5,10 @@ const LEVELS = { music: 0.5, effects: 0.58, voice: 0.9 };
 const HOME_MUSIC_LEVEL = 0.32;
 const HOME_TRACK = `${AUDIO_ROOT}/bgm/home.mp3`;
 const GAME_TRACKS = ["01", "02", "03", "04", "05"].map((number) => `${AUDIO_ROOT}/bgm/game-${number}.mp3`);
-const EFFECTS = ["click", "deal", "action", "win", "egg", "flower", "turn"];
+const EFFECTS = {
+  click: "click.mp3", deal: "deal.mp3", action: "action.mp3", meld: "meld.mp3",
+  win: "win.wav", egg: "egg.mp3", flower: "flower.mp3", turn: "turn.mp3",
+};
 const VOICES = new Map([
   ["很高兴见到你！", "greet-1"],
   ["祝福你。", "greet-2"],
@@ -192,7 +195,7 @@ export class ArenaAudio {
         return false;
       }
       if (this.#settings.effects) {
-        for (const effect of EFFECTS) void this.#load(`${AUDIO_ROOT}/${effect}.mp3`);
+        for (const file of Object.values(EFFECTS)) void this.#load(`${AUDIO_ROOT}/${file}`);
       }
       return this.#context.state === "running";
     } catch {
@@ -201,7 +204,7 @@ export class ArenaAudio {
   }
 
   effect(name, delay = 0) {
-    void this.#cue("effects", `${AUDIO_ROOT}/${name}.mp3`, delay);
+    void this.#cue("effects", `${AUDIO_ROOT}/${EFFECTS[name]}`, delay);
   }
 
   playTurnCue() {
