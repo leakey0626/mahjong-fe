@@ -147,6 +147,14 @@ ul { padding: 0; margin: 0; list-style: none; }
 .button.primary { --button-face: #e6bf85; --button-rim: #ab7849; --button-light: #f7dbac; color: #482e1d; }
 .button.danger { --button-face: #edd8ca; --button-rim: #bd907d; --button-light: #faece0; color: #78352c; }
 .button svg { flex: none; width: 16px; height: 16px; }
+.button.suggested {
+  box-shadow: inset 0 1px var(--button-light), 0 0 0 2px #e0a63a, 0 0 10px rgb(224 166 58 / 45%);
+  animation: button-hint-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes button-hint-pulse {
+  50% { box-shadow: inset 0 1px var(--button-light), 0 0 0 2px #e0a63a, 0 0 4px rgb(224 166 58 / 25%); }
+}
 
 .stage-pill {
   display: inline-flex;

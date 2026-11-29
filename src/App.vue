@@ -14,7 +14,7 @@ import SettlementDetails from './components/SettlementDetails.vue'
 import TableDice from './components/TableDice.vue'
 import ThinkingIndicator from './components/ThinkingIndicator.vue'
 import {
-  CLAIM_LABELS, COMMAND, DICE_STAGE, EXCHANGE_DIRECTIONS, PHASE, PHASE_LABELS, REASONS, SUITS,
+  CLAIM_LABELS, COMMAND, DICE_STAGE, EXCHANGE_DIRECTIONS, HINT_TASK, PHASE, PHASE_LABELS, REASONS, SUITS,
   hasActiveHand, playerName, portraitIndex, portraitNames, portraitUrl, signed, tileName, winSourceName,
 } from './game.js'
 import { useMahjong } from './useMahjong.js'
@@ -30,6 +30,7 @@ const password = ref('')
 const inviteCode = ref('')
 const selectedTile = ref(null)
 const exchangeTiles = ref([])
+const hintEnabled = ref(true)
 const holdingDice = ref(false)
 const submittingDice = ref(false)
 const modal = ref('')
@@ -149,6 +150,52 @@ const discardRequiredSuit = computed(() => {
   if (!myPlayer.value?.has_dingque) return 0
   const suit = myPlayer.value.dingque_suit
   return (hand.value?.my_tiles || []).some((tile) => tile.suit === suit) ? suit : 0
+})
+const actionHintRaw = computed(() => hand.value?.action_hint || null)
+const hintTilesInHand = computed(() => {
+  const hint = actionHintRaw.value
+  if (hint?.task !== HINT_TASK.EXCHANGE || hint.tiles?.length !== 3) return false
+  const pool = (hand.value?.my_tiles || []).slice()
+  return hint.tiles.every((tile) => {
+    const index = pool.findIndex((own) => sameTile(own, tile))
+    if (index < 0) return false
+    pool.splice(index, 1)
+    return true
+  })
+})
+const hintValid = computed(() => {
+  const hint = actionHintRaw.value
+  if (!hint || !hintEnabled.value || !enabled.value || !seated.value || pendingLeave.value || ended.value) return false
+  if (remaining.value <= 0) return false
+  if (hint.task === HINT_TASK.EXCHANGE) return canExchange.value && hintTilesInHand.value
+  if (hint.task === HINT_TASK.DINGQUE) return canDingque.value && hint.suit >= 1 && hint.suit <= 3
+  if (hint.task === HINT_TASK.TURN) {
+    if (!myTurn.value || !hint.tile) return false
+    return hint.claim_kind ? Boolean(matchingOption(turnOptions.value, hint)) : discardable(hint.tile)
+  }
+  if (hint.task === HINT_TASK.CLAIM) {
+    if (!canRespond.value || hint.window_id !== claim.value.window_id) return false
+    return hint.claim_kind === 4 || Boolean(matchingOption(claim.value.options, hint))
+  }
+  return false
+})
+const actionHint = computed(() => (hintValid.value ? actionHintRaw.value : null))
+const hintText = computed(() => {
+  const hint = actionHint.value
+  if (!hint) return ''
+  if (hint.task === HINT_TASK.EXCHANGE) return `建议换出 ${hint.tiles.map(tileName).join('、')}`
+  if (hint.task === HINT_TASK.DINGQUE) return `建议缺${SUITS[hint.suit - 1]}`
+  if (hint.task !== HINT_TASK.TURN) return hint.claim_kind === 4 ? '建议过' : `建议${CLAIM_LABELS[hint.claim_kind]}`
+  if (!hint.claim_kind) return `建议打 ${tileName(hint.tile)}`
+  if (hint.claim_kind === 3) return '建议自摸胡'
+  return `建议${CLAIM_LABELS[hint.claim_kind]} ${tileName(hint.tile)}`
+})
+const hintTiles = computed(() => {
+  const hint = actionHint.value
+  if (!hint) return emptyTiles
+  if (hint.task === HINT_TASK.EXCHANGE) return hint.tiles
+  if (hint.task === HINT_TASK.TURN && !hint.claim_kind) return [hint.tile]
+  return emptyTiles
 })
 const stageLabel = computed(() => {
   if (ended.value) return '牌桌已关闭'
@@ -298,6 +345,19 @@ function discardable(tile) {
   return Boolean(tile && (!discardRequiredSuit.value || tile.suit === discardRequiredSuit.value))
 }
 
+function sameTile(left, right) {
+  return Boolean(left && right && left.suit === right.suit && left.rank === right.rank)
+}
+
+function matchingOption(options, hint) {
+  return (options || []).find((option) => option.kind === hint.claim_kind && sameTile(option.tile, hint.tile))
+}
+
+function isSuggestedOption(option, task) {
+  const hint = actionHint.value
+  return Boolean(hint && hint.task === task && hint.claim_kind === option.kind && sameTile(option.tile, hint.tile))
+}
+
 function handCommand(kind, fields = {}) {
   if (!enabled.value || !hand.value) return
   return command(kind, { hand_id: hand.value.hand_id, view_seq: view.value.seq, ...fields })
@@ -320,6 +380,23 @@ function handlePass() {
   return handCommand(COMMAND.PASS, canRespond.value ? { window_id: claim.value.window_id } : {})
 }
 
+function acceptHint() {
+  const hint = actionHint.value
+  if (!hint || !enabled.value) return
+  if (hint.task === HINT_TASK.EXCHANGE) return handCommand(COMMAND.EXCHANGE, { tiles: hint.tiles })
+  if (hint.task === HINT_TASK.DINGQUE) return handCommand(COMMAND.DINGQUE, { dingque_suit: hint.suit })
+  if (hint.task === HINT_TASK.TURN) {
+    if (hint.claim_kind) {
+      const option = matchingOption(turnOptions.value, hint)
+      return option && handleClaim(option)
+    }
+    return discard(hint.tile)
+  }
+  if (hint.claim_kind === 4) return handlePass()
+  const option = matchingOption(claim.value.options, hint)
+  return option && handleClaim(option, claim.value)
+}
+
 async function rollDice() {
   if (!canRoll.value || !enabled.value || submittingDice.value) return
   submittingDice.value = true
@@ -331,9 +408,10 @@ async function rollDice() {
 }
 
 function exchangeHand() {
-  if (canExchange.value && exchangeTiles.value.length === 3) {
-    return handCommand(COMMAND.EXCHANGE, { tiles: exchangeTiles.value })
-  }
+  if (!canExchange.value) return
+  const hinted = actionHint.value?.task === HINT_TASK.EXCHANGE ? actionHint.value.tiles : null
+  const tiles = exchangeTiles.value.length === 3 ? exchangeTiles.value : hinted
+  if (tiles?.length === 3) return handCommand(COMMAND.EXCHANGE, { tiles })
 }
 
 function joinTable(id) {
@@ -467,6 +545,7 @@ watch(session, (current, previous) => {
 })
 watch(() => hand.value?.hand_id, () => { selectedTile.value = null })
 watch(tableId, () => {
+  hintEnabled.value = true
   if (['bots', 'removeBot', 'close', 'leave', 'settlement'].includes(modal.value)) closeModal()
 })
 watch(canRoll, (allowed) => { if (!allowed) holdingDice.value = false })
@@ -497,6 +576,16 @@ onUnmounted(() => {
         <div class="table-tools">
           <ThinkingIndicator v-if="showThinking" />
           <span v-else class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
+          <button
+            v-if="seated && !ended" type="button" class="button quiet" aria-label="打法提示"
+            :aria-pressed="hintEnabled" @click="hintEnabled = !hintEnabled"
+          >
+            <svg class="button-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18h6M10 21h4" />
+              <path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.2 1.4 1.3 2.2h4.6c.1-.8.6-1.6 1.3-2.2A6 6 0 0 0 12 3Z" />
+            </svg>
+            提示{{ hintEnabled ? '开' : '关' }}
+          </button>
           <button v-if="canManageBots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">机器人</button>
           <button v-if="!seated && !ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
         </div>
@@ -618,6 +707,7 @@ onUnmounted(() => {
                   :discardable="discardable"
                   :exchange-active="exchanging"
                   :exchange-enabled="canExchange"
+                  :suggested-tiles="hintTiles"
                   @select="selectedTile = $event"
                   @exchange-select="exchangeTiles = $event"
                   @discard="discard"
@@ -642,7 +732,10 @@ onUnmounted(() => {
           :claim-remaining="turnOptions.length && turnOptionsDeadline ? turnOptionsRemaining : null"
           :claim-tile="canRespond ? claim.tile : null"
           :claim-source="canRespond ? names[claim.from_seat] : ''"
+          :hint-text="hintText"
+          :hint-visible="Boolean(actionHint)"
           :notice="session ? notice : ''"
+          @accept-hint="acceptHint"
         >
             <template v-if="closing && !ended"></template>
             <template v-else-if="ended || !seated">
@@ -650,17 +743,34 @@ onUnmounted(() => {
               <button v-if="ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
             </template>
             <RollButton v-else-if="canRoll" :disabled="!enabled || remaining <= 0" @hold="holdingDice = $event" @roll="rollDice" />
-            <button v-else-if="canExchange" type="button" class="button primary" :disabled="!enabled || exchangeTiles.length !== 3" @click="exchangeHand">
+            <button
+              v-else-if="canExchange" type="button" class="button primary"
+              :class="{ suggested: actionHint && actionHint.task === HINT_TASK.EXCHANGE }"
+              :disabled="!enabled || (exchangeTiles.length !== 3 && !(actionHint && actionHint.task === HINT_TASK.EXCHANGE))"
+              @click="exchangeHand"
+            >
               确认换牌
             </button>
             <template v-else-if="canDingque">
-              <button v-for="(suit, index) in SUITS" :key="suit" type="button" class="button suit-button" :data-suit="index + 1" :disabled="!enabled" @click="handCommand(COMMAND.DINGQUE, { dingque_suit: index + 1 })">
+              <button
+                v-for="(suit, index) in SUITS" :key="suit" type="button" class="button suit-button" :data-suit="index + 1"
+                :class="{ suggested: actionHint && actionHint.task === HINT_TASK.DINGQUE && actionHint.suit === index + 1 }"
+                :disabled="!enabled" @click="handCommand(COMMAND.DINGQUE, { dingque_suit: index + 1 })"
+              >
                 缺{{ suit }} <small>{{ hand.my_tiles.filter((tile) => tile.suit === index + 1).length }} 张</small>
               </button>
             </template>
             <template v-else-if="canRespond">
-              <button type="button" class="button quiet" :disabled="!enabled" @click="handlePass">过</button>
-              <button v-for="option in claim.options" :key="option.kind" type="button" class="button primary" :disabled="!enabled" @click="handleClaim(option, claim)">
+              <button
+                type="button" class="button quiet"
+                :class="{ suggested: actionHint && actionHint.task === HINT_TASK.CLAIM && actionHint.claim_kind === 4 }"
+                :disabled="!enabled" @click="handlePass"
+              >过</button>
+              <button
+                v-for="option in claim.options" :key="option.kind" type="button" class="button primary"
+                :class="{ suggested: isSuggestedOption(option, HINT_TASK.CLAIM) }"
+                :disabled="!enabled" @click="handleClaim(option, claim)"
+              >
                 {{ CLAIM_LABELS[option.kind] }} {{ tileName(option.tile) }}<small v-if="option.fan_total"> {{ option.fan_total }} 番</small>
               </button>
             </template>
@@ -668,7 +778,8 @@ onUnmounted(() => {
               <button v-if="turnOptions.length" type="button" class="button quiet" :disabled="!enabled" @click="handlePass">继续出牌</button>
               <button
                 v-for="option in turnOptions" :key="`${option.kind}-${option.tile.suit}-${option.tile.rank}`"
-                type="button" class="button quiet" :disabled="!enabled" @click="handleClaim(option)"
+                type="button" class="button quiet" :class="{ suggested: isSuggestedOption(option, HINT_TASK.TURN) }"
+                :disabled="!enabled" @click="handleClaim(option)"
               >{{ option.kind === 3 ? '胡 · 自摸' : `${CLAIM_LABELS[option.kind]} ${tileName(option.tile)}` }}</button>
               <button type="button" class="button primary" :disabled="!enabled || !discardable(selectedTile)" @click="discard(selectedTile)">
                 {{ selectedTile && discardable(selectedTile) ? `打出 ${tileName(selectedTile)}` : '出牌' }}

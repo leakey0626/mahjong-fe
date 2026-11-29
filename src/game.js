@@ -8,6 +8,7 @@ export const COMMAND = {
 export const PHASE = { DINGQUE: 1, PLAYING: 2, CLAIMING: 3, ENDED: 4, EXCHANGE: 5 }
 export const PHASE_LABELS = { 1: '定缺', 2: '对局中', 3: '待鸣牌', 4: '已结算', 5: '换三张' }
 export const DICE_STAGE = { DEALER: 1, DIRECTION: 2, DONE: 3 }
+export const HINT_TASK = { DINGQUE: 1, TURN: 2, CLAIM: 3, EXCHANGE: 4 }
 export const EXCHANGE_DIRECTIONS = ['对家', '右家', '左家']
 export const CLAIM_LABELS = { 1: '碰', 2: '杠', 3: '胡', 4: '过', 5: '暗杠', 6: '补杠' }
 export const REASONS = { 1: '牌墙摸完', 2: '房主收桌', 3: '三家胡牌' }

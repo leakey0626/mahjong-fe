@@ -13,6 +13,7 @@ const props = defineProps({
   exchangeActive: Boolean,
   exchangeEnabled: Boolean,
   discardable: { type: Function, default: null },
+  suggestedTiles: { type: Array, default: () => [] },
   disabled: Boolean,
 })
 
@@ -52,6 +53,7 @@ const previewShifts = computed(() => {
   return shifts
 })
 const exchangeSuit = computed(() => cells.value.find((entry) => entry?.id === exchangeIds.value[0])?.tile.suit)
+const suggestedFaces = computed(() => new Set((props.suggestedTiles ?? []).map(tileFace)))
 
 watch(
   [
@@ -120,6 +122,10 @@ function restrictedExchange(entry) {
 
 function isSelected(entry) {
   return entry && (props.exchangeActive ? exchangeIds.value.includes(entry.id) : entry.id === selectedId.value)
+}
+
+function isSuggested(entry) {
+  return Boolean(entry && suggestedFaces.value.has(tileFace(entry.tile)))
 }
 
 function selectExchange(ids) {
@@ -369,6 +375,7 @@ function stopPointer(event) {
               :class="{
                 'has-tile': entry,
                 'is-selected': isSelected(entry),
+                'is-suggested': isSuggested(entry),
                 'is-drawn': entry && entry.id === drawnId,
                 'is-restricted': restrictedDiscard(entry) || restrictedExchange(entry),
                 'is-source': dragSource === rowIndex * HAND_COLUMNS + columnIndex,
@@ -545,6 +552,21 @@ function stopPointer(event) {
 
 .hand-cell.is-restricted:not(.is-source):not(.is-selected) .hand-face {
   opacity: 0.56;
+}
+
+.hand-cell.is-suggested:not(.is-selected):not(.is-source) .hand-face::after {
+  position: absolute;
+  inset: -1px;
+  border: 2px dashed #e0a63a;
+  border-radius: 12%;
+  box-shadow: 0 0 9px rgb(224 166 58 / 55%);
+  content: '';
+  pointer-events: none;
+  animation: hand-hint-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes hand-hint-pulse {
+  50% { opacity: .55; }
 }
 
 .hand-cell.is-drawn .hand-face::before {
