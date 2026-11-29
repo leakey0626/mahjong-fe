@@ -9,7 +9,7 @@ const props = defineProps({
 
 const numerals = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']
 const suits = ['', '万', '条', '筒']
-const faces = import.meta.glob('../assets/mahjong-tiles/*.webp', { eager: true, import: 'default', query: '?url' })
+const faces = import.meta.glob('../assets/mahjong-tiles/*.webp', { eager: true, import: 'default', query: '?url&no-inline' })
 
 const suit = computed(() => Number(props.tile?.suit ?? props.tile?.Suit))
 const rank = computed(() => Number(props.tile?.rank ?? props.tile?.Rank))
