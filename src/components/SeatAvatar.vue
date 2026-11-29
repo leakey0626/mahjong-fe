@@ -6,6 +6,8 @@ defineProps({
   userId: { type: Number, required: true },
   label: { type: String, required: true },
   interactive: Boolean,
+  viewSwitch: Boolean,
+  currentView: Boolean,
 })
 const emit = defineEmits(['open'])
 
@@ -63,10 +65,11 @@ onUnmounted(() => {
     <component
       :is="interactive ? 'button' : 'span'"
       :type="interactive ? 'button' : undefined"
-      :aria-label="interactive ? `${label}的头像选项` : undefined"
+      :aria-label="interactive ? (viewSwitch ? `从${label}的视角观战` : `${label}的头像选项`) : undefined"
       :title="label"
-      :aria-expanded="interactive ? 'false' : undefined"
-      :aria-controls="interactive ? 'seat-interaction-menu' : undefined"
+      :aria-expanded="interactive && !viewSwitch ? 'false' : undefined"
+      :aria-controls="interactive && !viewSwitch ? 'seat-interaction-menu' : undefined"
+      :aria-pressed="interactive && viewSwitch ? currentView : undefined"
       class="seat-portrait"
       :class="{ 'seat-portrait-action': interactive }"
       @click="interactive && open($event)"
@@ -91,6 +94,7 @@ onUnmounted(() => {
 .seat-portrait img { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
 .seat-portrait-action { cursor: pointer; touch-action: manipulation; }
 .seat-portrait-action:hover, .seat-portrait-action[aria-expanded='true'] { border-color: #2c624c; box-shadow: 0 0 0 1px #2c624c; }
+.seat-portrait-action[aria-pressed='true'] { border-color: #2c624c; box-shadow: 0 0 0 2px #2c624c; }
 .seat-avatar-name {
   position: absolute;
   left: 0;

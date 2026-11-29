@@ -9,7 +9,7 @@ const props = defineProps({
   sound: Boolean,
   playInteraction: { type: Function, default: null },
 })
-const emit = defineEmits(['send', 'switch-view', 'remove-bot'])
+const emit = defineEmits(['send', 'remove-bot'])
 
 const replyGroups = [
   { label: '打招呼', options: [['greet', '问候'], ['thanks', '感谢'], ['goodbye', '再见']] },
@@ -54,12 +54,12 @@ function close(restoreFocus = false) {
   }
 }
 
-async function open(seat, event, { viewOnly = false, canRemove = false } = {}) {
+async function open(seat, event, { canRemove = false } = {}) {
   const trigger = event.currentTarget
   const toggle = trigger === active.value?.trigger
   close()
   if (toggle || !seat?.user_id || !trigger) return
-  const selection = { seat, trigger, viewOnly, canRemove, own: seat.user_id === props.userId }
+  const selection = { seat, trigger, canRemove, own: seat.user_id === props.userId }
   active.value = selection
   trigger.setAttribute('aria-expanded', 'true')
   await nextTick()
@@ -72,11 +72,10 @@ defineExpose({ open })
 
 function choose(kind) {
   const selection = active.value
-  if (!selection || (!selection.viewOnly && !props.canSend)) return
+  if (!selection || !props.canSend) return
   if (Object.hasOwn(gifts, kind) && cooling.value) return
   close(true)
-  if (kind === 'switch') emit('switch-view', selection.seat.seat_index)
-  else if (kind === 'remove') emit('remove-bot', selection.seat)
+  if (kind === 'remove') emit('remove-bot', selection.seat)
   else emit('send', kind, selection.own ? undefined : selection.seat.user_id)
 }
 
@@ -280,11 +279,10 @@ onUnmounted(() => {
   </div>
   <Teleport to="body">
     <div
-      v-if="active" id="seat-interaction-menu" ref="menu" class="seat-menu" :class="{ 'seat-quick-menu': active.own && !active.viewOnly }" :style="menuPosition"
-      role="group" :aria-label="active.viewOnly ? '观战视角选项' : active.own ? '快捷回复' : '互动选项'"
+      v-if="active" id="seat-interaction-menu" ref="menu" class="seat-menu" :class="{ 'seat-quick-menu': active.own }" :style="menuPosition"
+      role="group" :aria-label="active.own ? '快捷回复' : '互动选项'"
     >
-      <button v-if="active.viewOnly" type="button" class="seat-option" @click="choose('switch')">切换视角</button>
-      <template v-else-if="active.own">
+      <template v-if="active.own">
         <div v-for="group in replyGroups" :key="group.label" class="seat-option-group" role="group" :aria-label="group.label">
           <button v-for="[kind, label] in group.options" :key="kind" type="button" class="seat-option" :disabled="!canSend" @click="choose(kind)">{{ label }}</button>
         </div>

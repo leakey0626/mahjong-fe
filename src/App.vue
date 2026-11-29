@@ -6,6 +6,7 @@ import HandMatrix from './components/HandMatrix.vue'
 import LandscapeMode from './components/LandscapeMode.vue'
 import MahjongTile from './components/MahjongTile.vue'
 import RollButton from './components/RollButton.vue'
+import RoomLobby from './components/RoomLobby.vue'
 import SeatPanel from './components/SeatPanel.vue'
 import SeatAvatar from './components/SeatAvatar.vue'
 import SeatInteractions from './components/SeatInteractions.vue'
@@ -14,13 +15,13 @@ import TableDice from './components/TableDice.vue'
 import ThinkingIndicator from './components/ThinkingIndicator.vue'
 import {
   CLAIM_LABELS, COMMAND, DICE_STAGE, EXCHANGE_DIRECTIONS, PHASE, PHASE_LABELS, REASONS, SUITS,
-  playerName, portraitIndex, portraitNames, portraitUrl, signed, tileName, winSourceName,
+  hasActiveHand, playerName, portraitIndex, portraitNames, portraitUrl, signed, tileName, winSourceName,
 } from './game.js'
 import { useMahjong } from './useMahjong.js'
 
 const {
-  session, view, tables, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
-  authenticate, logout, loadAvatar, saveAvatar, createTable, observe, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
+  session, view, tables, seatedTableId, lobbyAvatarLocked, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
+  authenticate, logout, loadAvatar, saveAvatar, createTable, observe, returnToLobby, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
 } = useMahjong()
 
 const authMode = ref('login')
@@ -75,7 +76,7 @@ const closing = computed(() => Boolean(view.value?.table_closing))
 const phase = computed(() => hand.value?.phase || 0)
 const diceActive = computed(() => Boolean(!ended.value && prehand.value && prehand.value.hand_id !== hand.value?.hand_id))
 const exchanging = computed(() => !ended.value && phase.value === PHASE.EXCHANGE)
-const activeHand = computed(() => !ended.value && (diceActive.value || (phase.value > 0 && phase.value !== PHASE.ENDED)))
+const activeHand = computed(() => hasActiveHand(view.value))
 const botRemovalDeferred = computed(() => {
   const bot = botToRemove.value
   return bot && (diceActive.value || (activeHand.value && hand.value?.players?.some((player) => player.user_id === bot.user_id)))
@@ -90,12 +91,13 @@ const showResult = computed(() => phase.value === PHASE.ENDED && !diceActive.val
 const showHand = computed(() => Boolean(hand.value && !diceActive.value && (phase.value !== PHASE.ENDED || showResult.value)))
 const showReadiness = computed(() => Boolean(tableId.value && !activeHand.value && !ended.value))
 const canReady = computed(() => showReadiness.value && seated.value && !pendingLeave.value && !mySeatView.value?.ready)
-const canJoin = computed(() => Boolean(session.value && tableId.value && !seated.value && !ended.value && !activeHand.value))
 const canManageBots = computed(() => Boolean(
   seated.value && !mySeatView.value?.is_bot && !pendingLeave.value && !ended.value && view.value?.config?.enable_bots,
 ))
 const enabled = computed(() => !busy.value && !closing.value && connection.value === 'online')
-const canChangeAvatar = computed(() => enabled.value && !activeHand.value && !mySeatView.value?.ready && !pendingLeave.value)
+const canChangeAvatar = computed(() => enabled.value && !activeHand.value && (seated.value
+  ? !mySeatView.value?.ready && !pendingLeave.value
+  : !lobbyAvatarLocked.value))
 const diceRolling = computed(() => holdingDice.value || submittingDice.value || Boolean(prehand.value?.rolling))
 const diceShowingResult = computed(() => Boolean(!prehand.value?.rolling && prehand.value?.animation_remaining_ms))
 const canRoll = computed(() => Boolean(
@@ -158,11 +160,6 @@ const stageLabel = computed(() => {
   return PHASE_LABELS[phase.value] || (tableId.value ? '准备阶段' : '大厅')
 })
 const ownPosition = computed(() => seated.value ? mySeat.value : Math.max(spectatorSeat.value, 0))
-const shareUrl = computed(() => {
-  const url = new URL(location.href)
-  url.searchParams.set('table', tableId.value)
-  return url.href
-})
 
 // Server seats advance from the viewer's south seat to east, north and west.
 const positions = computed(() => {
@@ -176,7 +173,7 @@ const positions = computed(() => {
     const winIndex = showHand.value ? hand.value.wins?.findIndex((item) => item.seat === index) ?? -1 : -1
     const win = winIndex < 0 ? null : hand.value.wins[winIndex]
     return {
-      position, seat, player, liveSeat, win,
+      position, seat, player, win,
       winSource: win ? winSourceName(win, hand.value.players?.length ? hand.value.players : seats.value) : '',
       winRank: winIndex + 1,
       settlement: showResult.value ? hand.value.settlement?.entries?.find((entry) => entry.seat_index === index) : null,
@@ -213,18 +210,13 @@ const diceLabel = computed(() => {
 const dialogTitles = { close: '收桌', leave: '离座', bots: '机器人', removeBot: '请走机器人', avatar: '更换头像', sound: '声音设置', balance: '资源记录', settlement: '本手结算' }
 
 const dock = computed(() => {
-  if (!session.value) return { title: '等你入座', text: '登录或注册后即可开桌。' }
-  if (!tableId.value) return { title: '准备开桌', text: '创建牌桌，或从大厅选择一桌加入。' }
   if (ended.value) return { title: '牌桌已关闭', text: '可以查看结算或返回大厅。' }
   if (closing.value) return { title: '正在收桌', text: '系统正在保存结算，完成后会关闭牌桌。' }
   if (showResult.value) return {
     title: '本手结算',
     text: seated.value ? '点「开始下一手」后进入准备。' : '可以查看四家的亮牌和番数。',
   }
-  if (!seated.value && !diceActive.value) return {
-    title: '正在旁观',
-    text: canJoin.value && occupied.value < 4 ? '选择一个空位即可入座。' : '点击玩家头像可切换视角。',
-  }
+  if (!seated.value && !diceActive.value) return { title: '正在观战', text: '点击其他玩家头像切换视角。' }
   if (pendingLeave.value) return { title: '已申请离座', text: '接下来的操作由系统代打，本手结束后离座。' }
   if (diceActive.value && prehand.value.stage === DICE_STAGE.DONE) return { title: '准备发牌', text: `本手换给${exchangeDirection.value}` }
   if (diceActive.value) {
@@ -275,12 +267,19 @@ function playerScore(seat) {
 
 function interactiveAvatar(seat) {
   const live = seats.value[seat.seat_index]
-  return Boolean(session.value && !ended.value && view.value && live?.user_id === seat.user_id
-    && (seated.value ? !pendingLeave.value && !live.pending_leave : spectatorSeat.value >= 0))
+  if (!session.value || ended.value || !live?.user_id || live.user_id !== seat.user_id) return false
+  return seated.value ? !pendingLeave.value && !live.pending_leave : spectatorSeat.value >= 0
 }
 
-function openSeatAvatar(seat, event) {
-  seatInteractions.value?.open(seat, event, { viewOnly: !seated.value, canRemove: canRemoveBot(seat) })
+async function openSeatAvatar(seat, event) {
+  if (seated.value) {
+    seatInteractions.value?.open(seat, event, { canRemove: canRemoveBot(seat) })
+    return
+  }
+  if (enabled.value && await setSpectatorSeat(seat.seat_index) && event.detail === 0) {
+    const selected = document.querySelector('.arena .seat-portrait[aria-pressed="true"]')
+    selected?.focus({ preventScroll: true })
+  }
 }
 
 function sendInteraction(kind, target) {
@@ -337,16 +336,8 @@ function exchangeHand() {
   }
 }
 
-function joinTable(id, seatIndex) {
-  return command(COMMAND.JOIN, { table_id: id, ...(seatIndex !== undefined ? { seat_index: seatIndex } : {}) })
-}
-
-function shareTable() {
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(shareUrl.value).then(() => { notice.value = '牌桌链接已复制' }, () => openModal('share'))
-  } else {
-    openModal('share')
-  }
+function joinTable(id) {
+  return command(COMMAND.JOIN, { table_id: id })
 }
 
 async function submitAuth() {
@@ -476,7 +467,7 @@ watch(session, (current, previous) => {
 })
 watch(() => hand.value?.hand_id, () => { selectedTile.value = null })
 watch(tableId, () => {
-  if (modal.value === 'bots' || modal.value === 'removeBot') closeModal()
+  if (['bots', 'removeBot', 'close', 'leave', 'settlement'].includes(modal.value)) closeModal()
 })
 watch(canRoll, (allowed) => { if (!allowed) holdingDice.value = false })
 
@@ -502,7 +493,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div class="header-actions">
-        <LandscapeMode />
+        <LandscapeMode v-if="tableId" />
         <button type="button" class="button quiet" aria-haspopup="dialog" @click="openModal('sound')">
           <svg class="button-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 9v6h4l5 4V5L8 9H4Z" />
@@ -515,20 +506,15 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <main class="app-layout">
-      <section class="game-column" :class="{ 'game-column-table': tableId }" aria-label="麻将牌桌">
+    <main class="app-layout" :class="{ 'app-layout-auth': !session }">
+      <section v-if="tableId" class="game-column game-column-table" aria-label="麻将牌桌">
         <div class="table-topline">
-          <h2 v-if="!tableId">麻将大厅</h2>
+          <h2>{{ tableId }} 号房</h2>
           <div class="table-tools">
             <ThinkingIndicator v-if="showThinking" />
             <span v-else class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
             <button v-if="canManageBots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">机器人</button>
-            <button v-if="tableId && !ended" type="button" class="button quiet" @click="shareTable">
-              <svg class="button-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="m10 13 4-4m-5 6-2 2a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m2 0 2-2a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0" transform="translate(1 0)" />
-              </svg>
-              邀请
-            </button>
+            <button v-if="!seated && !ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
           </div>
         </div>
 
@@ -537,12 +523,12 @@ onUnmounted(() => {
           <SeatInteractions
             ref="seatInteractions" :view="view" :seats="seats" :user-id="session?.userId"
             :can-send="seated && !pendingLeave && !ended && enabled" :sound="sound" :play-interaction="playInteraction"
-            @send="sendInteraction" @switch-view="setSpectatorSeat" @remove-bot="openBotRemoval"
+            @send="sendInteraction" @remove-bot="openBotRemoval"
           />
           <div class="arena-content">
             <div class="arena-table">
               <SeatPanel
-                v-for="{ position, seat, liveSeat, player, win, winRank, winSource, settlement } in opponentPositions"
+                v-for="{ position, seat, player, win, winRank, winSource, settlement } in opponentPositions"
                 :key="position"
                 :class="`seat-${position}`"
                 :seat="seat" :player="player" :position="position"
@@ -552,19 +538,17 @@ onUnmounted(() => {
                 :active="seatActive(seat)"
                 :dealer="diceActive && seat.seat_index === prehand.dealer_seat"
                 :ready="showReadiness && !showResult ? seat.ready : null"
-                :score="playerScore(seat)" :can-join="canJoin && enabled && !seat.status"
+                :score="playerScore(seat)"
                 :can-remove-bot="canRemoveBot(seat)" :bot-action-disabled="!enabled"
                 :bot-leaving="occupiedBots.get(seat.user_id)?.pending_leave"
-                @join="joinTable(tableId, seat.seat_index)"
               >
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
                     :src="src" :user-id="seat.user_id" :label="nickname" :interactive="interactiveAvatar(seat)"
+                    :view-switch="!seated"
                     @open="openSeatAvatar(seat, $event)"
                   />
                 </template>
-                <button v-if="showResult && canJoin && !liveSeat.status && seat.status" type="button" class="button quiet result-join"
-                  :disabled="!enabled" @click="joinTable(tableId, seat.seat_index)">入座</button>
               </SeatPanel>
 
               <div class="table-center">
@@ -590,11 +574,11 @@ onUnmounted(() => {
                 <DiscardRiver
                   v-else-if="showHand"
                   :key="hand.hand_id"
-                  :groups="discardGroups" :last-discard="hand.last_discard" :claim="canRespond ? claim : null"
+                  :groups="discardGroups" :last-discard="hand.last_discard" :claim="canRespond || !seated ? claim : null"
                   :wall-remaining="hand.wall_remaining"
                   :show-lanes="phase !== PHASE.DINGQUE"
                 />
-                <div v-else-if="tableId" class="table-readout">
+                <div v-else class="table-readout">
                   <strong>{{ showReadyCount ? readyCount : occupied }} / 4</strong>
                   <span>{{ showReadyCount ? '已准备' : '已入座' }}</span>
                 </div>
@@ -609,19 +593,17 @@ onUnmounted(() => {
                 :latest-action="seatActions[south.seat.seat_index]"
                 :dealer="diceActive && south.seat.seat_index === prehand.dealer_seat"
                 :ready="showReadiness && !showResult ? south.seat.ready : null"
-                :score="playerScore(south.seat)" :can-join="canJoin && enabled && !south.seat.status"
+                :score="playerScore(south.seat)"
                 :can-remove-bot="canRemoveBot(south.seat)" :bot-action-disabled="!enabled"
                 :bot-leaving="occupiedBots.get(south.seat.user_id)?.pending_leave"
-                @join="joinTable(tableId, south.seat.seat_index)"
               >
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
                     :src="src" :user-id="south.seat.user_id" :label="nickname" :interactive="interactiveAvatar(south.seat)"
+                    :view-switch="!seated" :current-view="spectatorSeat === south.seat.seat_index"
                     @open="openSeatAvatar(south.seat, $event)"
                   />
                 </template>
-                <button v-if="showResult && canJoin && !south.liveSeat.status && south.seat.status" type="button" class="button quiet result-join"
-                  :disabled="!enabled" @click="joinTable(tableId, south.seat.seat_index)">入座</button>
               </SeatPanel>
               <div v-if="seated && showHand && !showResult" class="hand-area">
                 <div v-if="receivedTiles.length" class="exchange-received" aria-label="本手换入的牌">
@@ -664,14 +646,9 @@ onUnmounted(() => {
           :notice="session ? notice : ''"
         >
             <template v-if="closing && !ended"></template>
-            <template v-else-if="session && !tableId">
-              <button type="button" class="button quiet" :disabled="!enabled" @click="createTable(0)">创建牌桌</button>
-              <button type="button" class="button primary" :disabled="!enabled" @click="createTable(3)">与机器人开桌</button>
-            </template>
-            <template v-else-if="ended || (tableId && !seated)">
+            <template v-else-if="ended || !seated">
               <button v-if="lastSettlement" type="button" class="button quiet" @click="openModal('settlement')">查看结算</button>
-              <button type="button" class="button quiet" :disabled="busy" @click="observe('')">返回大厅</button>
-              <button v-if="canJoin && occupied < 4" type="button" class="button primary" :disabled="!enabled" @click="joinTable(tableId)">入座</button>
+              <button v-if="ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
             </template>
             <RollButton v-else-if="canRoll" :disabled="!enabled || remaining <= 0" @hold="holdingDice = $event" @roll="rollDice" />
             <button v-else-if="canExchange" type="button" class="button primary" :disabled="!enabled || exchangeTiles.length !== 3" @click="exchangeHand">
@@ -706,6 +683,11 @@ onUnmounted(() => {
             </template>
         </ActionDock>
       </section>
+      <RoomLobby
+        v-else-if="session"
+        :tables="tables" :seated-table-id="seatedTableId" :enabled="enabled" :notice="notice"
+        @create="createTable" @join="joinTable" @observe="observe"
+      />
 
       <aside class="sidebar">
         <section v-if="!session" class="panel auth-panel" aria-labelledby="auth-title">
@@ -716,7 +698,7 @@ onUnmounted(() => {
           <form class="auth-form" @submit.prevent="submitAuth">
             <label>昵称<input v-model="nickname" autocomplete="username" maxlength="24" placeholder="输入昵称" required></label>
             <label>密码<input v-model="password" type="password" maxlength="64" :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'" :placeholder="authMode === 'register' ? '6–64 字节' : '输入密码'" required></label>
-            <label v-if="authMode === 'register'">邀请码<input v-model="inviteCode" autocomplete="off" placeholder="牌友提供的邀请码（如有）"></label>
+            <label v-if="authMode === 'register'">注册邀请码<input v-model="inviteCode" autocomplete="off" placeholder="服务设置的注册邀请码（如有）"></label>
             <button type="submit" class="button primary" :disabled="busy">{{ authMode === 'login' ? '登录' : '注册并登录' }}</button>
             <p v-if="notice" class="notice" role="status">{{ notice }}</p>
           </form>
@@ -731,7 +713,7 @@ onUnmounted(() => {
               <div class="profile-copy">
                 <strong>{{ session.nickname }}</strong>
                 <small v-if="connection !== 'online'" class="muted" role="status">{{ connection === 'retrying' ? '连接中断，正在重试' : '正在连接' }}</small>
-                <small v-else class="muted">{{ seated && !ended ? `${mySeat + 1} 号位` : tableId && !ended ? '旁观中' : '大厅' }}</small>
+                <small v-else class="muted">{{ seated && !ended ? `${mySeat + 1} 号位` : tableId && !ended ? '观战中' : '大厅' }}</small>
               </div>
               <button type="button" class="button quiet" :disabled="busy" @click="logout">退出</button>
             </div>
@@ -741,27 +723,7 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <section v-if="!tableId" class="panel lobby-panel" aria-labelledby="lobby-title">
-            <div class="panel-header">
-              <h2 id="lobby-title">公开牌桌</h2>
-              <span class="muted">{{ tables.length }} 桌</span>
-            </div>
-            <ul v-if="tables.length" class="table-list">
-              <li v-for="table in tables" :key="table.table_id">
-                <div class="lobby-table-copy">
-                  <strong :title="table.table_id">{{ table.table_id }}</strong>
-                  <span class="muted">{{ table.seat_count }}/4 入座 · {{ PHASE_LABELS[table.phase] || '等候中' }}</span>
-                </div>
-                <div class="lobby-table-actions">
-                  <button type="button" class="button quiet" :disabled="!enabled" @click="observe(table.table_id)">旁观</button>
-                  <button v-if="table.seat_count < 4 && (!table.phase || table.phase === PHASE.ENDED)" type="button" class="button quiet" :disabled="!enabled" @click="joinTable(table.table_id)">入座</button>
-                </div>
-              </li>
-            </ul>
-            <p v-else class="empty-state">目前没有公开牌桌</p>
-          </section>
-
-          <section v-else class="panel round-panel" aria-labelledby="round-title">
+          <section v-if="tableId" class="panel round-panel" aria-labelledby="round-title">
             <div class="panel-header">
               <h2 id="round-title">牌桌积分</h2>
               <button v-if="lastSettlement" type="button" class="button quiet" @click="openModal('settlement')">最近结算</button>
@@ -797,7 +759,7 @@ onUnmounted(() => {
 
     <dialog ref="dialog" class="modal" aria-labelledby="modal-title" @close="closeModal">
       <div class="modal-header">
-        <h2 id="modal-title">{{ modal === 'share' ? '邀请牌友' : dialogTitles[modal] }}</h2>
+        <h2 id="modal-title">{{ dialogTitles[modal] }}</h2>
         <button type="button" class="button quiet" aria-label="关闭弹窗" autofocus @click="closeModal">×</button>
       </div>
       <div class="modal-body">
@@ -811,10 +773,6 @@ onUnmounted(() => {
           <p>{{ lastActiveHuman && activeHand ? '离座将结束本手并返回大厅。' : activeHand ? '申请离座后，本手剩余操作将由系统代打。' : '离座后将返回大厅。' }}</p>
           <div class="modal-actions"><button type="button" class="button primary" :disabled="!enabled" @click="modalCommand(COMMAND.LEAVE)">确认离座</button></div>
         </template>
-        <label v-if="modal === 'share'" class="share-field">
-          复制链接发给牌友
-          <input :value="shareUrl" readonly @focus="$event.target.select()">
-        </label>
         <div v-if="modal === 'sound'" class="audio-options">
           <label v-for="(label, channel) in audioChannels" :key="channel">
             <input type="checkbox" :checked="audioSettings[channel]" @change="toggleAudio(channel)">
@@ -974,7 +932,7 @@ onUnmounted(() => {
 .audio-options .button { justify-self: start; }
 .profile-avatar-button:disabled { cursor: default; opacity: .55; }
 
-.result-join { justify-self: center; align-self: start; }
+.app-layout-auth { grid-template-columns: minmax(0, 430px); justify-content: center; }
 .spectator-hand {
   grid-area: hand-tiles;
   min-width: 0;

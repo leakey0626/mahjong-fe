@@ -13,6 +13,11 @@ export const CLAIM_LABELS = { 1: '碰', 2: '杠', 3: '胡', 4: '过', 5: '暗杠
 export const REASONS = { 1: '牌墙摸完', 2: '房主收桌', 3: '三家胡牌' }
 export const SCORE_ITEMS = { 1: '直杠', 2: '补杠', 3: '暗杠', 4: '点炮胡', 5: '自摸', 6: '查大叫', 7: '查花猪' }
 
+export function hasActiveHand(view) {
+  const { hand, prehand, table_ended: ended } = view || {}
+  return !ended && Boolean((prehand && prehand.hand_id !== hand?.hand_id) || (hand?.phase > 0 && hand.phase !== PHASE.ENDED))
+}
+
 export const portraitNames = ['狐狸', '熊猫', '兔子', '鲨鱼', '鹦鹉', '刺猬', '猫咪', '金毛', '绵羊']
 
 const legacyBotPortraits = new Map([

@@ -21,12 +21,11 @@ const props = defineProps({
   exchangeTarget: Boolean,
   ready: { type: Boolean, default: null },
   score: { type: Number, default: undefined },
-  canJoin: Boolean,
   canRemoveBot: Boolean,
   botActionDisabled: Boolean,
   botLeaving: Boolean,
 })
-defineEmits(['join', 'remove-bot'])
+defineEmits(['remove-bot'])
 
 const positions = { north: '对家', west: '左家', east: '右家', south: '本位' }
 const suitNames = { 1: '万', 2: '条', 3: '筒' }
@@ -88,6 +87,7 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
         <div class="seat-name-line">
           <strong class="seat-name" :title="nickname">{{ nickname }}</strong>
           <span v-if="self" class="seat-tag">我</span>
+          <span v-else-if="viewing" class="seat-tag">视角</span>
         </div>
         <div class="seat-data-line">
           <span v-if="!won || ended" :class="{ 'positive-score': seatScore > 0, 'negative-score': seatScore < 0 }" :aria-label="`积分 ${scoreText}`">{{ scoreText }}</span>
@@ -105,9 +105,6 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
         </div>
       </div>
     </div>
-    <button v-else-if="canJoin" class="seat-plate seat-empty seat-join" type="button" @click="$emit('join', seatIndex)">
-      <span class="seat-empty-mark" aria-hidden="true">＋</span><span>入座</span>
-    </button>
     <div v-else class="seat-plate seat-empty">
       <span class="seat-empty-mark" aria-hidden="true">{{ positions[position]?.slice(0, 1) }}</span><span>空位</span>
     </div>
@@ -377,8 +374,6 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
   color: #d9e5d1;
   font-size: calc(12px + var(--table-font-increase, 0px));
 }
-
-.seat-join:hover { background: #285a43; border-color: #dfd9ae; }
 
 .seat-hand-display {
   display: grid;

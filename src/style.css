@@ -9,10 +9,6 @@
   --shadow: #60432122;
   --green: #2c624c;
   --red: #933f34;
-  --tile-face-surface: linear-gradient(152deg, #fffdf0 11%, #f9efda 64%, #efdec1);
-  --tile-face-edge: #c6ac86;
-  --tile-face-base: #a4835b;
-  --tile-face-inlay: #fff9e6;
   --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   --serif: 'Songti SC', 'Noto Serif CJK SC', SimSun, Georgia, serif;
   color: var(--text);
@@ -184,7 +180,7 @@ ul { padding: 0; margin: 0; list-style: none; }
   content: '';
 }
 
-.arena .seat-empty:not(.seat-join:hover) { background: #173f2f80; }
+.arena .seat-empty { background: #173f2f80; }
 .arena .discard-lane { background: #163c307d; }
 .arena .discard-lane-recent { background: #343f2a85; }
 .arena :is(.seat-hand-count, .seat-result-fan, .seat-result-unwon, .discard-recent-empty),
@@ -299,13 +295,13 @@ input::placeholder { color: #8a7d6b; }
   line-height: 13px;
 }
 .profile-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.profile-actions .button, .lobby-table-actions .button { min-height: 32px; padding: 4px 8px; font-size: calc(12px + var(--table-font-increase, 0px)); }
+.profile-actions .button { min-height: 32px; padding: 4px 8px; font-size: calc(12px + var(--table-font-increase, 0px)); }
 
-.activity-list, .table-list, .history-list { display: grid; gap: 0; min-width: 0; }
-.activity-list > *, .table-list > *, .history-list > * { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 0; border-bottom: 1px solid #e7dbc5; color: #5c4b3a; font-size: calc(12px + var(--table-font-increase, 0px)); line-height: 1.4; }
-.activity-list > :first-child, .table-list > :first-child, .history-list > :first-child { padding-top: 0; }
-.activity-list > :last-child, .table-list > :last-child, .history-list > :last-child { padding-bottom: 0; border-bottom: 0; }
-.table-list > *, .history-list > * { justify-content: space-between; }
+.activity-list, .history-list { display: grid; gap: 0; min-width: 0; }
+.activity-list > *, .history-list > * { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 0; border-bottom: 1px solid #e7dbc5; color: #5c4b3a; font-size: calc(12px + var(--table-font-increase, 0px)); line-height: 1.4; }
+.activity-list > :first-child, .history-list > :first-child { padding-top: 0; }
+.activity-list > :last-child, .history-list > :last-child { padding-bottom: 0; border-bottom: 0; }
+.history-list > * { justify-content: space-between; }
 .activity-marker { width: 5px; height: 5px; flex: none; border-radius: 50%; background: #7d9b78; }
 .activity-marker.activity-highlight { background: #b1834d; }
 .activity-list > [data-action] {
@@ -323,9 +319,6 @@ input::placeholder { color: #8a7d6b; }
 .activity-action-label { display: grid; width: 1.75em; aspect-ratio: 1; flex: none; place-items: center; border-radius: 4px; background: var(--activity-label); color: #fff; font-weight: 850; }
 .activity-summary { overflow-wrap: anywhere; }
 .activity-list time { flex: none; margin-left: auto; color: var(--muted); font: calc(10px + var(--table-font-increase, 0px))/1.4 var(--mono); }
-.lobby-table-copy { display: grid; min-width: 0; gap: 2px; }
-.lobby-table-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lobby-table-actions { display: flex; flex: none; gap: 5px; }
 .score-list { width: 100%; border-collapse: collapse; font-size: calc(12px + var(--table-font-increase, 0px)); }
 .score-list :is(th, td) { padding: 7px 0; border-bottom: 1px solid #e7dbc5; text-align: right; vertical-align: top; }
 .score-list th:first-child { padding-right: 8px; text-align: left; }
@@ -356,7 +349,6 @@ input::placeholder { color: #8a7d6b; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .modal-body { display: grid; gap: 12px; color: #544332; font-size: calc(13px + var(--table-font-increase, 0px)); line-height: 1.55; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 6px; }
-.share-field { display: grid; gap: 6px; }
 .avatar-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .avatar-choice {
   display: grid;
