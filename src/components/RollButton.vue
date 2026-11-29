@@ -118,12 +118,14 @@ onBeforeUnmount(() => {
   height: 15px;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   padding: 2px;
-  border: 1px solid currentcolor;
+  border: 1px solid var(--tile-face-edge);
+  border-bottom: 2px solid var(--tile-face-base);
   border-radius: 4px;
+  background: var(--tile-face-surface);
   transform: rotate(-12deg);
 }
 
-.roll-button-die i { width: 2px; height: 2px; border-radius: 50%; background: currentcolor; }
+.roll-button-die i { width: 2px; height: 2px; border-radius: 50%; background: #27436a; }
 .roll-button-die i:nth-child(1) { grid-area: 1 / 3; }
 .roll-button-die i:nth-child(2) { grid-area: 2 / 2; }
 .roll-button-die i:nth-child(3) { grid-area: 3 / 1; }

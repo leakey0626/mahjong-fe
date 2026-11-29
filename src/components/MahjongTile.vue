@@ -97,11 +97,11 @@ function markColor(index) {
   overflow: hidden;
   isolation: isolate;
   vertical-align: middle;
-  border: 1px solid #c6ac86;
-  border-bottom: max(2px, calc(var(--tile-width, var(--tile-default)) * .11)) solid #a4835b;
+  border: 1px solid var(--tile-face-edge);
+  border-bottom: max(2px, calc(var(--tile-width, var(--tile-default)) * .11)) solid var(--tile-face-base);
   border-radius: calc(var(--tile-width, var(--tile-default)) * .13);
-  background: linear-gradient(152deg, #fffdf0 11%, #f9efda 64%, #efdec1);
-  box-shadow: inset 0 0 0 1px #fff9e6, 0 1px 2px #14291a58;
+  background: var(--tile-face-surface);
+  box-shadow: inset 0 0 0 1px var(--tile-face-inlay), 0 1px 2px #14291a58;
   color: #1d3030;
   line-height: 1;
   font-size: calc(var(--tile-width, var(--tile-default)) * .5);

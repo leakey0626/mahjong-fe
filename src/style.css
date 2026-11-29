@@ -9,6 +9,10 @@
   --shadow: #60432122;
   --green: #2c624c;
   --red: #933f34;
+  --tile-face-surface: linear-gradient(152deg, #fffdf0 11%, #f9efda 64%, #efdec1);
+  --tile-face-edge: #c6ac86;
+  --tile-face-base: #a4835b;
+  --tile-face-inlay: #fff9e6;
   --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   --serif: 'Songti SC', 'Noto Serif CJK SC', SimSun, Georgia, serif;
   color: var(--text);
@@ -142,6 +146,7 @@ ul { padding: 0; margin: 0; list-style: none; }
 .stage-active { border-color: #afc0a8; background: #e3eadb; color: #37604a; }
 
 .arena {
+  --hand-muted: #f0e6d1;
   position: relative;
   isolation: isolate;
   min-width: 0;
@@ -167,16 +172,15 @@ ul { padding: 0; margin: 0; list-style: none; }
   position: absolute;
   isolation: isolate;
   inset: 12px;
-  border: 1px solid #38634e;
+  border: 1px solid #607268;
   border-radius: 19px;
-  background:
-    radial-gradient(ellipse at 50% 36%, #467c62 0%, #366851 44%, #2c5b46 70%, #244d3d 100%);
-  box-shadow: 0 0 0 1px #6c573d, inset 0 0 0 2px #143a2a54, inset 0 5px 17px #13372878;
+  background: radial-gradient(ellipse at 50% 36%, #536b60 0%, #51695f 48%, #4c645b 74%, #465d54 100%);
+  box-shadow: 0 0 0 1px #6c573d, inset 0 0 0 2px #263e3438, inset 0 5px 17px #21372f43;
 }
 
 .table-felt::before, .table-felt::after { content: ''; position: absolute; border-radius: inherit; }
-.table-felt::before { inset: 0; opacity: .42; background: repeating-conic-gradient(#0c332533 0 25%, #d4ddab0e 0 50%) 0 0 / 4px 4px; }
-.table-felt::after { inset: 7px; border: 1px solid #d1d4a63b; }
+.table-felt::before { inset: 0; opacity: .24; background: repeating-conic-gradient(#203b301c 0 25%, #f6efd510 0 50%) 0 0 / 3px 3px; }
+.table-felt::after { inset: 7px; border: 1px solid #dce1d127; }
 
 .arena-content {
   display: grid;

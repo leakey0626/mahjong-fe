@@ -92,8 +92,7 @@ onBeforeUnmount(stopSettling)
 
 <style scoped>
 .table-dice {
-  --dice-size: clamp(36px, 5.6vw, 52px);
-  --die-edge: polygon(0 17%, 8% 17%, 8% 8%, 17% 8%, 17% 0, 83% 0, 83% 8%, 92% 8%, 92% 17%, 100% 17%, 100% 83%, 92% 83%, 92% 92%, 83% 92%, 83% 100%, 17% 100%, 17% 92%, 8% 92%, 8% 83%, 0 83%);
+  --dice-size: clamp(30px, 4.8vw, 44px);
   display: grid;
   justify-items: center;
   gap: 3px;
@@ -123,58 +122,60 @@ onBeforeUnmount(stopSettling)
 .dice-slot + .dice-slot { --dice-cycle: .72s; --dice-step: -.12s; }
 .dice-slot::before {
   position: absolute;
-  inset: auto -9% -7%;
-  height: 25%;
-  background: #143a2eaa;
+  inset: auto -8% -5%;
+  height: 22%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #263d2e63 15%, transparent 72%);
   content: '';
-  clip-path: polygon(0 27%, 12% 27%, 12% 0, 88% 0, 88% 27%, 100% 27%, 100% 73%, 88% 73%, 88% 100%, 12% 100%, 12% 73%, 0 73%);
 }
 
 .dice-piece {
-  --dice-outline: #4b3828;
   position: absolute;
   inset: 0;
-  isolation: isolate;
-  background: var(--dice-outline);
-  clip-path: var(--die-edge);
-}
-
-.dice-piece::before {
-  position: absolute;
-  inset: 2px;
-  background: linear-gradient(to bottom, #fff9e2 0 10%, #f8e9c6 10% 82%, #dfc48f 82% 94%, #d3ad75 94%);
-  clip-path: var(--die-edge);
-  content: '';
+  border: 1px solid var(--tile-face-edge);
+  border-bottom: max(2px, calc(var(--dice-size) * .11)) solid var(--tile-face-base);
+  border-radius: calc(var(--dice-size) * .15);
+  background: var(--tile-face-surface);
+  box-shadow: inset 0 0 0 1px var(--tile-face-inlay), 0 1px 3px #28372e58;
 }
 
 .dice-face {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
   place-items: center;
-  padding: 16%;
+  padding: 12%;
   opacity: 0;
 }
 
 .dice-face-visible { opacity: 1; }
 
 .dice-pip {
-  width: 66%;
+  --pip-ink: #3c5d83;
+  --pip-rim: #27436a;
+  width: 78%;
   aspect-ratio: 1;
-  background: linear-gradient(to bottom, #5d5844 0 22%, #303832 22%);
-  clip-path: polygon(0 25%, 25% 25%, 25% 0, 75% 0, 75% 25%, 100% 25%, 100% 75%, 75% 75%, 75% 100%, 25% 100%, 25% 75%, 0 75%);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--pip-rim) 0 19%, #faf3dd 23% 33%, var(--pip-ink) 38% 61%, var(--pip-rim) 65% 78%, transparent 81%);
 }
 
-.dice-face:is([data-face='1'], [data-face='4']) .dice-pip { background: linear-gradient(to bottom, #bd6248 0 22%, #a23c32 22%); }
-.dice-face[data-face='1'] .dice-pip { width: 96%; }
+.dice-face[data-face='4'] .dice-pip {
+  --pip-ink: #b03b33;
+  --pip-rim: #8b2924;
+}
+
+.dice-face[data-face='1'] .dice-pip {
+  width: 132%;
+  background: radial-gradient(circle, #b74738 0 20%, #efe1c8 22% 32%, #327453 34% 46%, #efe1c8 48% 54%, #a6352d 56% 70%, transparent 73%);
+}
 
 .dice-rolling .dice-piece { animation: dice-roll .72s linear infinite; }
 .dice-rolling .dice-slot + .dice-slot .dice-piece { animation: dice-roll .83s -.22s linear infinite reverse; }
 .dice-rolling .dice-face { animation: dice-cycle var(--dice-cycle) calc(var(--face-index) * var(--dice-step)) step-end infinite; }
 
 .dice-caption {
-  color: #f8eccc;
+  color: #fff7e6;
   font-size: calc(12px + var(--table-font-increase, 0px));
   font-weight: 750;
   line-height: 1.35;
