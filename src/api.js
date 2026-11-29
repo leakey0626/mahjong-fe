@@ -53,7 +53,7 @@ export async function api(path, { token, body, signal, method = body === undefin
   else signal?.addEventListener('abort', abort, { once: true })
 
   try {
-    const response = await fetch(`/api${path}`, {
+    const response = await fetch(`${import.meta.env.BASE_URL}api${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

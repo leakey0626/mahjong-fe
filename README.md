@@ -47,3 +47,5 @@ npm run preview
 ```
 
 构建产物位于 `dist/`。`npm run preview` 会沿用开发代理。部署静态文件时，在同一个站点把 `/api/*` 转发到麻将后端并去掉 `/api` 前缀。
+
+部署到子路径时使用 `MAHJONG_BASE=/mahjong/ npm run build`，构建产物以 `/mahjong/` 为资源前缀，接口请求改为 `/mahjong/api/*`。
