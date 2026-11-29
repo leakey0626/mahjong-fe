@@ -1,8 +1,8 @@
 const SETTINGS_KEY = "mahjong-audio";
 const AUDIO_ROOT = `${import.meta.env.BASE_URL}audio`;
-const LEVELS = { music: 0.5, effects: 0.58, voice: 0.9 };
+const LEVELS = { music: 0.38, effects: 0.58, voice: 0.9 };
 // 大厅曲母带比对局曲更响，沿用原电平，避免压过操作音效。
-const HOME_MUSIC_LEVEL = 0.32;
+const HOME_MUSIC_LEVEL = 0.25;
 const HOME_TRACK = `${AUDIO_ROOT}/bgm/home.mp3`;
 const GAME_TRACKS = [
   "better-hand", "the-arena", "plague-wing", "bad-down-to-the-molten-core", "tavern-brawl",
