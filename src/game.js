@@ -3,6 +3,7 @@ export const SUITS = ['万', '条', '筒']
 export const COMMAND = {
   JOIN: 1, LEAVE: 2, READY: 3, DINGQUE: 4, DISCARD: 5, CLOSE: 6,
   ADD_BOT: 7, REMOVE_BOT: 8, CLAIM: 9, PASS: 10, ROLL_DICE: 11, EXCHANGE: 12, INTERACT: 13,
+  RESERVE_BOT: 14, FILL_BOTS: 15,
 }
 
 export const PHASE = { DINGQUE: 1, PLAYING: 2, CLAIMING: 3, ENDED: 4, EXCHANGE: 5 }
@@ -26,7 +27,12 @@ const legacyBotPortraits = new Map([
   ['bot-2', 'telescope-cat'],
   ['bot-3', 'pointing-penguin'],
 ])
-const botPortraits = new Set(legacyBotPortraits.values())
+const botPortraits = new Set([
+  ...legacyBotPortraits.values(),
+  'orange-plush',
+  'pig-with-fish',
+  'cow-handshake',
+])
 
 export function portraitIndex(avatar, userId) {
   const index = String(avatar ?? '').trim()

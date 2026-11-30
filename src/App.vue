@@ -20,7 +20,7 @@ import {
 import { useMahjong } from './useMahjong.js'
 
 const {
-  session, view, tables, seatedTableId, lobbyAvatarLocked, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
+  session, view, tables, leaderboard, seatedTableId, lobbyAvatarLocked, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
   authenticate, logout, loadAvatar, saveAvatar, createTable, observe, returnToLobby, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
 } = useMahjong()
 
@@ -36,7 +36,7 @@ const submittingDice = ref(false)
 const modal = ref('')
 const dialog = ref()
 const seatInteractions = ref()
-const audioChannels = { music: '背景音乐', effects: '操作音效', voice: '问候配音' }
+const audioChannels = { music: '背景音乐', effects: '操作音效', voice: '配音' }
 const modalError = ref('')
 const modalLoading = ref(false)
 const avatarStatus = ref('')
@@ -96,6 +96,9 @@ const canManageBots = computed(() => Boolean(
   seated.value && !mySeatView.value?.is_bot && !pendingLeave.value && !ended.value && view.value?.config?.enable_bots,
 ))
 const enabled = computed(() => !busy.value && !closing.value && connection.value === 'online')
+const canKickBots = computed(() => Boolean(
+  enabled.value && !ended.value && (seated.value ? canManageBots.value : tableId.value && view.value?.config?.enable_bots),
+))
 const canChangeAvatar = computed(() => enabled.value && !activeHand.value && (seated.value
   ? !mySeatView.value?.ready && !pendingLeave.value
   : !lobbyAvatarLocked.value))
@@ -315,11 +318,12 @@ function playerScore(seat) {
 function interactiveAvatar(seat) {
   const live = seats.value[seat.seat_index]
   if (!session.value || ended.value || !live?.user_id || live.user_id !== seat.user_id) return false
-  return seated.value ? !pendingLeave.value && !live.pending_leave : spectatorSeat.value >= 0
+  if (seated.value) return !pendingLeave.value && !live.pending_leave
+  return spectatorSeat.value >= 0 || canRemoveBot(seat)
 }
 
 async function openSeatAvatar(seat, event) {
-  if (seated.value) {
+  if (seated.value || canRemoveBot(seat)) {
     seatInteractions.value?.open(seat, event, { canRemove: canRemoveBot(seat) })
     return
   }
@@ -527,13 +531,28 @@ async function modalCommand(kind, fields, { dismiss = true } = {}) {
 
 function canRemoveBot(seat) {
   const liveBot = occupiedBots.value.get(seat.user_id)
-  return Boolean(canManageBots.value && liveBot && liveBot.seat_index === seat.seat_index && !liveBot.pending_leave)
+  if (!liveBot || liveBot.seat_index !== seat.seat_index) return false
+  return seated.value ? Boolean(canManageBots.value && !liveBot.pending_leave) : canKickBots.value
 }
 
 function openBotRemoval(seat) {
   if (!enabled.value || !canRemoveBot(seat)) return
   removeBotUserId.value = seat.user_id
   void openModal('removeBot')
+}
+
+async function kickBot() {
+  const bot = botToRemove.value
+  if (!bot) return
+  if (seated.value) return modalCommand(COMMAND.REMOVE_BOT, { bot_user_id: bot.user_id })
+  const request = modalRequest
+  modalError.value = ''
+  const succeeded = await command(COMMAND.RESERVE_BOT, { bot_user_id: bot.user_id })
+  if (request !== modalRequest) return
+  if (succeeded) return closeModal()
+  if (!modal.value) return
+  modalError.value = notice.value === '这只机器人已经离开牌桌' ? '该座位已被预定~' : notice.value
+  notice.value = ''
 }
 
 watch(session, (current, previous) => {
@@ -610,7 +629,8 @@ onUnmounted(() => {
           <div class="table-rail" aria-hidden="true"><div class="table-felt"></div></div>
           <SeatInteractions
             ref="seatInteractions" :view="view" :seats="seats" :user-id="session?.userId"
-            :can-send="seated && !pendingLeave && !ended && enabled" :sound="sound" :play-interaction="playInteraction"
+            :can-send="seated && !pendingLeave && !ended && enabled" :can-kick="canKickBots"
+            :sound="sound" :play-interaction="playInteraction"
             @send="sendInteraction" @remove-bot="openBotRemoval"
           />
           <div class="arena-content">
@@ -632,8 +652,8 @@ onUnmounted(() => {
               >
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
-                    :src="src" :user-id="seat.user_id" :label="nickname" :interactive="interactiveAvatar(seat)"
-                    :view-switch="!seated"
+                    :src="src" :user-id="seat.user_id" :seat-index="seat.seat_index" :label="nickname"
+                    :interactive="interactiveAvatar(seat)" :view-switch="!seated"
                     @open="openSeatAvatar(seat, $event)"
                   />
                 </template>
@@ -687,8 +707,9 @@ onUnmounted(() => {
               >
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
-                    :src="src" :user-id="south.seat.user_id" :label="nickname" :interactive="interactiveAvatar(south.seat)"
-                    :view-switch="!seated" :current-view="spectatorSeat === south.seat.seat_index"
+                    :src="src" :user-id="south.seat.user_id" :seat-index="south.seat.seat_index" :label="nickname"
+                    :interactive="interactiveAvatar(south.seat)" :view-switch="!seated"
+                    :current-view="spectatorSeat === south.seat.seat_index"
                     @open="openSeatAvatar(south.seat, $event)"
                   />
                 </template>
@@ -795,7 +816,7 @@ onUnmounted(() => {
       </section>
       <RoomLobby
         v-else-if="session"
-        :tables="tables" :seated-table-id="seatedTableId" :enabled="enabled" :notice="notice"
+        :tables="tables" :leaderboard="leaderboard" :seated-table-id="seatedTableId" :enabled="enabled" :notice="notice"
         @create="createTable" @join="joinTable" @observe="observe"
       />
 
@@ -905,6 +926,13 @@ onUnmounted(() => {
           <p v-if="avatarStatus" role="status">{{ avatarStatus }}</p>
         </template>
         <template v-if="modal === 'bots' && !modalLoading">
+          <div v-if="botChoices.length" class="modal-actions bot-fill">
+            <button
+              type="button" class="button primary"
+              :disabled="!canManageBots || !enabled || occupied === 4"
+              @click="modalCommand(COMMAND.FILL_BOTS, {}, { dismiss: false })"
+            >随机挑选</button>
+          </div>
           <ul v-if="botChoices.length" class="bot-choices">
             <li v-for="bot in botChoices" :key="bot.bot_id">
               <button
@@ -916,10 +944,6 @@ onUnmounted(() => {
                 <strong>{{ bot.name }}</strong>
                 <small v-if="bot.seat">{{ bot.seat.pending_leave ? '本手后离开' : '已入座' }}</small>
               </button>
-              <button
-                v-if="bot.seat && canRemoveBot(bot.seat)" type="button" class="button quiet bot-choice-remove"
-                :disabled="!enabled" :aria-label="`请走 ${bot.name}`" @click="openBotRemoval(bot.seat)"
-              >请走</button>
             </li>
           </ul>
           <p v-if="botChoices.length" class="muted">
@@ -934,10 +958,7 @@ onUnmounted(() => {
           <template v-else>
             <p>请走 {{ botToRemove.nickname }}？{{ botRemovalDeferred ? '它会打完本手再离开。' : '' }}</p>
             <div class="modal-actions">
-              <button
-                type="button" class="button danger" :disabled="!canManageBots || !enabled"
-                @click="modalCommand(COMMAND.REMOVE_BOT, { bot_user_id: botToRemove.user_id })"
-              >请走</button>
+              <button type="button" class="button danger" :disabled="!canKickBots" @click="kickBot">请走</button>
             </div>
           </template>
         </template>

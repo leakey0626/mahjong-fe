@@ -1,8 +1,10 @@
 <script setup>
-import { PHASE_LABELS, portraitUrl } from '../game.js'
+import RankTrophy from './RankTrophy.vue'
+import { PHASE_LABELS, portraitUrl, signed } from '../game.js'
 
 defineProps({
   tables: { type: Array, required: true },
+  leaderboard: { type: Array, default: () => [] },
   seatedTableId: { type: String, default: '' },
   enabled: Boolean,
   notice: { type: String, default: '' },
@@ -11,7 +13,25 @@ defineEmits(['create', 'join', 'observe'])
 </script>
 
 <template>
-  <section class="panel room-lobby" :class="{ 'room-lobby-empty': !tables.length }" aria-label="房间列表">
+  <section
+    class="panel room-lobby"
+    :class="{ 'room-lobby-empty': !tables.length && !leaderboard.length }"
+    aria-label="大厅"
+  >
+    <section v-if="leaderboard.length" class="lobby-leaderboard" aria-labelledby="leaderboard-title">
+      <h2 id="leaderboard-title">排行榜</h2>
+      <ol class="leaderboard-list">
+        <li v-for="entry in leaderboard" :key="entry.user_id" class="leaderboard-row" :data-rank="entry.rank">
+          <span class="leaderboard-rank">
+            <RankTrophy v-if="entry.rank <= 3" :rank="entry.rank" :label="`第 ${entry.rank} 名`" />
+            <template v-else>{{ entry.rank }}</template>
+          </span>
+          <img :src="portraitUrl(entry.avatar, entry.user_id)" width="32" height="32" alt="">
+          <span class="leaderboard-name" :title="entry.nickname">{{ entry.nickname }}</span>
+          <strong class="leaderboard-score">{{ signed(entry.score) }}</strong>
+        </li>
+      </ol>
+    </section>
     <div class="room-lobby-header">
       <h2 v-if="tables.length">房间列表</h2>
       <button
@@ -55,6 +75,24 @@ defineEmits(['create', 'join', 'observe'])
 
 <style scoped>
 .room-lobby { padding: clamp(14px, 2.25vw, 28px); gap: 18px; }
+.lobby-leaderboard { display: grid; gap: 8px; width: 100%; }
+.lobby-leaderboard h2 { color: #493824; font: 830 clamp(18px, 2vw, 24px)/1.15 var(--serif); }
+.leaderboard-list { display: grid; gap: 6px; }
+.leaderboard-row {
+  display: grid;
+  grid-template-columns: 28px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid #e6d8bd;
+  border-radius: 8px;
+  background: #fbf4e6;
+}
+.leaderboard-row[data-rank='1'] { border-color: #e2c887; background: #fdf6e2; }
+.leaderboard-rank { display: grid; place-items: center; color: #7c674d; font: 800 13px/1 var(--mono, monospace); }
+.leaderboard-row img { border: 1px solid #c8ac83; border-radius: 6px; background: #eee1cb; object-fit: cover; }
+.leaderboard-name { overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.leaderboard-score { color: #28704d; font: 800 14px/1 var(--mono, monospace); }
 .room-lobby-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .room-lobby-header h2 { color: #493824; font: 830 clamp(21px, 2.3vw, 28px)/1.15 var(--serif); }
 .room-lobby-empty { min-height: clamp(138px, 26vh, 218px); align-content: center; justify-items: center; }

@@ -32,6 +32,8 @@ const detailedMessages = new Map([
   ['seat is not a bot', '该座位上没有机器人'],
   ['bots are disabled', '这张牌桌未启用机器人'],
   ['table is full', '牌桌已坐满'],
+  ['seat is reserved', '该座位已被预定~'],
+  ['already reserved a seat', '该座位已被预定~'],
 ])
 
 export class ApiError extends Error {

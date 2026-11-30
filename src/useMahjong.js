@@ -27,6 +27,7 @@ export function useMahjong() {
   const session = ref(storedSession())
   const view = ref(null)
   const tables = ref([])
+  const leaderboard = ref([])
   const seatedTableId = ref('')
   const lobbyAvatarLocked = ref(false)
   const activity = ref([])
@@ -105,6 +106,7 @@ export function useMahjong() {
 
   function resetRoomHistory() {
     clearSeatActions()
+    audio.clearTableActions()
     activity.value = []
     lastSettlement.value = null
     activityNames.clear()
@@ -116,6 +118,7 @@ export function useMahjong() {
     resetRoomHistory()
     view.value = null
     tables.value = []
+    leaderboard.value = []
     seatedTableId.value = ''
     lobbyAvatarLocked.value = false
     audio.setInGame(false)
@@ -172,23 +175,23 @@ export function useMahjong() {
     for (const event of recentSounds) heardEvents.add(event.seq)
     while (heardEvents.size > 128) heardEvents.delete(heardEvents.values().next().value)
     if (!quiet && !resetHistory) {
-      let meld = false
+      let meldAction
       let win = false
       for (const event of recentSounds) {
         const action = seatActionType(event)
         if (!action || event.payload?.hand_id !== next.hand?.hand_id) continue
         showSeatAction(event, action)
         if (action === 'win') win = true
-        else meld = true
+        else meldAction = action
       }
       const myTurn = recentSounds.some((event) => event.kind === 26 && event.payload?.seat_index === next.my_seat)
       const latestSound = recentSounds.findLast((event) => soundFiles[event.kind])
-      if (meld) audio.effect('meld')
-      if (win) audio.effect('win', meld ? 210 : 0)
-      if (!meld && !win) {
-        if (myTurn) audio.playTurnCue()
-        else if (latestSound) audio.effect(soundFiles[latestSound.kind])
-      }
+      const actions = []
+      if (meldAction) actions.push(meldAction)
+      if (win) actions.push('win')
+      if (actions.length) audio.playTableActions(actions)
+      else if (myTurn) audio.playTurnCue()
+      else if (latestSound) audio.effect(soundFiles[latestSound.kind])
     }
     const settled = events.findLast((event) => event.kind === 27 && event.payload?.settlement)
     if (next.hand?.settlement) {
@@ -222,12 +225,14 @@ export function useMahjong() {
 
   async function refreshLobby(signal) {
     const token = session.value.token
-    const [data, own] = await Promise.all([
+    const [data, own, ranking] = await Promise.all([
       api('/tables', { token, signal }),
       readView({ snapshot: true }, signal),
+      api('/leaderboard', { token, signal }),
     ])
     if (signal.aborted || session.value?.token !== token || tableId.value) return
     tables.value = data.tables || []
+    leaderboard.value = ranking.entries || []
     seatedTableId.value = own?.my_seat >= 0 && !own.table_ended ? own.table_id : ''
     const seat = own?.seats?.[own.my_seat]
     lobbyAvatarLocked.value = Boolean(seatedTableId.value && (hasActiveHand(own) || seat?.ready || seat?.pending_leave))
@@ -492,7 +497,7 @@ export function useMahjong() {
   })
 
   return {
-    session, view, tables, seatedTableId, lobbyAvatarLocked, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
+    session, view, tables, leaderboard, seatedTableId, lobbyAvatarLocked, activity, connection, busy, notice, clockOffset, coins, lastSettlement, seatActions, sound, audioSettings,
     authenticate, logout, loadAvatar, saveAvatar, createTable, observe, returnToLobby, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
   }
 }

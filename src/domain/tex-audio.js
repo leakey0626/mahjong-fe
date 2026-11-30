@@ -11,6 +11,13 @@ const EFFECTS = {
   click: "click.mp3", deal: "deal.mp3", action: "action.mp3", meld: "meld.mp3",
   win: "win-cheers.mp3", egg: "egg.mp3", flower: "flower.mp3", turn: "turn.mp3",
 };
+const ACTION_VOICES = {
+  pong: `${AUDIO_ROOT}/voice/pong.m4a`,
+  kong: `${AUDIO_ROOT}/voice/kong.m4a`,
+  win: `${AUDIO_ROOT}/voice/win.m4a`,
+};
+const CUE_LOAD_TIMEOUT = 1200;
+const TABLE_VOICE_LOAD_TIMEOUT = 220;
 const VOICES = new Map([
   ["很高兴见到你！", "greet-1"],
   ["祝福你。", "greet-2"],
@@ -57,6 +64,9 @@ export class ArenaAudio {
   #pauseRequested = false;
   #sources = { effects: new Set(), voice: new Set() };
   #revisions = { effects: 0, voice: 0 };
+  #tableCueEnds = new Map();
+  #tableCueQueue = Promise.resolve();
+  #tableCueRevision = 0;
 
   #visibilityChanged = () => {
     if (!this.#musicPlayer) return;
@@ -199,14 +209,56 @@ export class ArenaAudio {
       if (this.#settings.effects) {
         for (const file of Object.values(EFFECTS)) void this.#load(`${AUDIO_ROOT}/${file}`);
       }
+      if (this.#settings.voice) {
+        for (const path of Object.values(ACTION_VOICES)) void this.#load(path);
+      }
       return this.#context.state === "running";
     } catch {
       return false;
     }
   }
 
-  effect(name, delay = 0) {
-    void this.#cue("effects", `${AUDIO_ROOT}/${EFFECTS[name]}`, delay);
+  effect(name) {
+    void this.#cue("effects", `${AUDIO_ROOT}/${EFFECTS[name]}`);
+  }
+
+  playTableActions(actions) {
+    const cues = actions.flatMap((action) => [
+      { channel: "voice", path: ACTION_VOICES[action] },
+      { channel: "effects", path: `${AUDIO_ROOT}/${action === "win" ? EFFECTS.win : EFFECTS.meld}` },
+    ]).filter(({ channel }) => this.#ready(channel));
+    if (!cues.length) return;
+
+    const tableRevision = this.#tableCueRevision;
+    const revisions = { ...this.#revisions };
+    const clips = cues.map(({ channel, path }) => this.#loadTableCue(channel, path));
+    this.#tableCueQueue = this.#tableCueQueue.then(async () => {
+      for (const [index, { channel }] of cues.entries()) {
+        const clip = await clips[index];
+        if (tableRevision !== this.#tableCueRevision) return;
+        if (!clip || !this.#ready(channel) || revisions[channel] !== this.#revisions[channel]) continue;
+        const startAt = Math.max(this.#context.currentTime, ...this.#tableCueEnds.values());
+        this.#startCue(channel, clip, startAt, true);
+      }
+    });
+  }
+
+  clearTableActions() {
+    this.#tableCueRevision++;
+    this.#tableCueQueue = Promise.resolve();
+    for (const source of this.#tableCueEnds.keys()) source.stop();
+    this.#tableCueEnds.clear();
+  }
+
+  async #loadTableCue(channel, path) {
+    const wait = channel === "voice" ? TABLE_VOICE_LOAD_TIMEOUT : CUE_LOAD_TIMEOUT;
+    let timeout;
+    const deadline = new Promise((resolve) => { timeout = setTimeout(resolve, wait); });
+    try {
+      return await Promise.race([this.#load(path), deadline]);
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   playTurnCue() {
@@ -284,19 +336,25 @@ export class ArenaAudio {
     const requestedAt = performance.now();
     const clip = await this.#load(path);
     if (!clip || !this.#ready(channel) || revision !== this.#revisions[channel]
-      || performance.now() - requestedAt > 1200) return;
+      || performance.now() - requestedAt > CUE_LOAD_TIMEOUT) return;
 
+    this.#startCue(channel, clip, this.#context.currentTime + delay / 1000);
+    return true;
+  }
+
+  #startCue(channel, clip, startAt, tableAction = false) {
     const source = this.#makeSource(channel, clip);
     const sources = this.#sources[channel];
     source.onended = () => {
       sources.delete(source);
+      this.#tableCueEnds.delete(source);
       source.disconnect();
       if (channel === "voice") this.#duckMusic();
     };
     sources.add(source);
+    if (tableAction) this.#tableCueEnds.set(source, startAt + clip.duration);
     if (channel === "voice") this.#duckMusic();
-    source.start(this.#context.currentTime + delay / 1000);
-    return true;
+    source.start(startAt);
   }
 
   #makeSource(channel, clip) {
@@ -309,7 +367,10 @@ export class ArenaAudio {
   #stopCues(channel) {
     this.#revisions[channel]++;
     const sources = this.#sources[channel];
-    for (const source of sources) source.stop();
+    for (const source of sources) {
+      this.#tableCueEnds.delete(source);
+      source.stop();
+    }
     sources.clear();
     if (channel === "voice") this.#duckMusic();
   }

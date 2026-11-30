@@ -4,6 +4,7 @@ import { onUnmounted, ref } from 'vue'
 defineProps({
   src: { type: String, required: true },
   userId: { type: Number, required: true },
+  seatIndex: { type: Number, default: -1 },
   label: { type: String, required: true },
   interactive: Boolean,
   viewSwitch: Boolean,
@@ -58,7 +59,7 @@ onUnmounted(() => {
 <template>
   <span
     class="seat-avatar-anchor"
-    :data-seat-avatar-user="userId"
+    :data-seat-avatar-user="userId" :data-seat-avatar-seat="seatIndex"
     @pointerdown="startPress" @pointermove="movePress" @pointerup="stopPress" @pointercancel="stopPress"
     @contextmenu="pointer || held ? $event.preventDefault() : undefined"
   >

@@ -6,6 +6,7 @@ const props = defineProps({
   seats: { type: Array, default: () => [] },
   userId: { type: Number, default: 0 },
   canSend: Boolean,
+  canKick: Boolean,
   sound: Boolean,
   playInteraction: { type: Function, default: null },
 })
@@ -41,8 +42,10 @@ let giftKey = 0
 let giftPushing = false
 let mounted = false
 
-function avatar(userId) {
-  return board.value?.closest('.arena')?.querySelector(`[data-seat-avatar-user="${userId}"]`)
+function avatar(userId, seatIndex = -1) {
+  const arena = board.value?.closest('.arena')
+  return (seatIndex >= 0 ? arena?.querySelector(`[data-seat-avatar-seat="${seatIndex}"]`) : null)
+    ?? arena?.querySelector(`[data-seat-avatar-user="${userId}"]`)
 }
 
 function close(restoreFocus = false) {
@@ -72,11 +75,17 @@ defineExpose({ open })
 
 function choose(kind) {
   const selection = active.value
-  if (!selection || !props.canSend) return
+  if (!selection) return
+  if (kind === 'remove') {
+    if (!props.canKick) return
+    close(true)
+    emit('remove-bot', selection.seat)
+    return
+  }
+  if (!props.canSend) return
   if (Object.hasOwn(gifts, kind) && cooling.value) return
   close(true)
-  if (kind === 'remove') emit('remove-bot', selection.seat)
-  else emit('send', kind, selection.own ? undefined : selection.seat.user_id)
+  emit('send', kind, selection.own ? undefined : selection.seat.user_id)
 }
 
 function handleOutside(event) {
@@ -125,19 +134,20 @@ function removeVisual(key) {
 
 function play(event) {
   const { interaction_kind: kind, source_user_id: source, target_user_id: target, text } = event.payload
+  const seat = kind === 'reserve' ? event.payload.seat_index ?? -1 : -1
   const gift = Object.hasOwn(gifts, kind) ? gifts[kind] : null
   const sourceName = event.payload.source_nickname || playerNames.get(source) || `玩家 ${source}`
   if (gift) {
     const targetName = event.payload.target_nickname || playerNames.get(target) || `玩家 ${target}`
     queueGift({ key: ++giftKey, sender: sourceName, recipient: targetName, label: gift.label })
-  } else if (replyKinds.has(kind) && text) {
+  } else if ((replyKinds.has(kind) || kind === 'reserve') && text) {
     const previous = visuals.value.find((visual) => visual.target === target && !visual.gift)
     if (previous) removeVisual(previous.key)
-    speechAnnouncement.value = `${sourceName}：${text}`
+    speechAnnouncement.value = kind === 'reserve' ? text : `${sourceName}：${text}`
   } else return
 
-  if (avatar(target)) {
-    const visual = { key: event.seq, target, kind, gift, text }
+  if (avatar(target, seat)) {
+    const visual = { key: event.seq, target, seat, kind, gift, text }
     visuals.value = [...visuals.value, visual]
     visualTimers.set(visual.key, setTimeout(() => removeVisual(visual.key), gift ? 950 : 2800))
     scheduleLayout()
@@ -173,7 +183,7 @@ function layout() {
   }
   const occupied = []
   for (const visual of [...visuals.value].reverse()) {
-    const anchor = avatar(visual.target)
+    const anchor = avatar(visual.target, visual.seat)
     const effect = document.getElementById(`seat-interaction-${visual.key}`)
     if (!effect) continue
     if (!anchor) {
@@ -288,9 +298,11 @@ onUnmounted(() => {
         </div>
       </template>
       <template v-else>
-        <button v-for="(gift, kind) in gifts" :key="kind" type="button" class="seat-option" :disabled="!canSend || cooling" @click="choose(kind)"><span aria-hidden="true">{{ gift.icon }}</span> {{ gift.label }}</button>
-        <button v-if="active.canRemove" type="button" class="seat-option seat-remove" :disabled="!canSend" @click="choose('remove')">请走</button>
-        <small v-if="cooling" class="seat-cooldown">互动冷却中</small>
+        <template v-if="canSend">
+          <button v-for="(gift, kind) in gifts" :key="kind" type="button" class="seat-option" :disabled="cooling" @click="choose(kind)"><span aria-hidden="true">{{ gift.icon }}</span> {{ gift.label }}</button>
+          <small v-if="cooling" class="seat-cooldown">互动冷却中</small>
+        </template>
+        <button v-if="active.canRemove" type="button" class="seat-option seat-remove" :disabled="!canKick" @click="choose('remove')">请走</button>
       </template>
     </div>
     <div

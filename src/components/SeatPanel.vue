@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import MahjongMeld from './MahjongMeld.vue'
 import MahjongTile from './MahjongTile.vue'
+import RankTrophy from './RankTrophy.vue'
 import { fanName, portraitUrl } from '../game.js'
 
 const props = defineProps({
@@ -65,16 +66,10 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
     :aria-label="`${positions[position]}${seated ? ` ${nickname}` : ' 空位'}`"
   >
     <div v-if="seated" class="seat-plate">
-      <span
+      <RankTrophy
         v-if="won && trophies[winRank]"
-        class="seat-trophy" :data-rank="winRank" role="img"
-        :aria-label="trophies[winRank]"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M7 5H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 1h8" fill="none" />
-          <path d="M7 3h10v6a5 5 0 0 1-10 0z" />
-        </svg>
-      </span>
+        class="seat-trophy" :rank="winRank" :label="trophies[winRank]"
+      />
       <slot name="portrait" :src="portrait" :nickname="nickname">
         <button
           v-if="canRemoveBot" type="button" class="seat-portrait seat-portrait-action"
@@ -202,21 +197,8 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
   z-index: 1;
   inset-block-start: -8px;
   inset-inline-start: -8px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  aspect-ratio: 1;
-  border: 1px solid var(--trophy-outline);
-  border-radius: 50%;
-  background: var(--trophy-background);
-  box-shadow: 0 1px 3px #3f2e1e79;
   pointer-events: none;
 }
-
-.seat-trophy svg { width: 75%; fill: var(--trophy-fill); stroke: var(--trophy-outline); stroke-width: 1.7; }
-.seat-trophy[data-rank='1'] { --trophy-background: #fff1bb; --trophy-fill: #e9ac38; --trophy-outline: #865618; }
-.seat-trophy[data-rank='2'] { --trophy-background: #edf2f5; --trophy-fill: #b3c2ce; --trophy-outline: #546774; }
-.seat-trophy[data-rank='3'] { --trophy-background: #f9e0c9; --trophy-fill: #d99567; --trophy-outline: #875038; }
 
 .seat-portrait {
   display: grid;
@@ -433,7 +415,7 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
 
 @media (orientation: landscape) and (max-height: 520px) {
   .seat-panel { gap: 3px; }
-  .seat-trophy { width: 20px; inset-block-start: -5px; inset-inline-start: -5px; }
+  .seat-trophy { --rank-trophy-size: 20px; inset-block-start: -5px; inset-inline-start: -5px; }
   .seat-plate { min-width: 0; min-height: 34px; gap: 5px; padding: 2px 5px; border-radius: 6px; }
   .seat-details { gap: 2px; }
   .seat-name { font-size: calc(11px + var(--table-font-increase, 0px)); }
