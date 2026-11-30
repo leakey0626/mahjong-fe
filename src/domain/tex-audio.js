@@ -5,8 +5,7 @@ const LEVELS = { music: 0.38, effects: 0.58, voice: 0.9 };
 const HOME_MUSIC_LEVEL = 0.25;
 const HOME_TRACK = `${AUDIO_ROOT}/bgm/home.mp3`;
 const GAME_TRACKS = [
-  "better-hand", "the-arena", "plague-wing", "bad-down-to-the-molten-core", "tavern-brawl",
-  "orsis", "ballroom-slink", "cantus", "twisted-path",
+  "adventures-in-grassland", "spring-wild-horseradish-jam", "lake", "dawn",
 ].map((name) => `${AUDIO_ROOT}/bgm/game-${name}.mp3`);
 const EFFECTS = {
   click: "click.mp3", deal: "deal.mp3", action: "action.mp3", meld: "meld.mp3",
