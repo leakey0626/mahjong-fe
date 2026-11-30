@@ -138,7 +138,7 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
       </span>
     </div>
     <div
-      v-if="seated && melds.length && (ended || !won || self)"
+      v-if="seated && melds.length"
       class="seat-melds" :tabindex="!ended && melds.length > 1 ? 0 : undefined" role="group" aria-label="副露"
     >
       <MahjongMeld v-for="(meld, index) in melds" :key="index" :meld="meld" :owner-seat="seatIndex" />

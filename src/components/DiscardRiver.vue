@@ -237,7 +237,11 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 }
 
 .discard-tiles:focus-visible { outline: 1px solid #f8dfa6; outline-offset: -1px; }
-.discard-latest-tile { outline: 2px solid #efcc7a; animation: discard-in .25s ease-out both; }
+.discard-latest-tile {
+  outline: 2px dashed #3ee67e;
+  box-shadow: 0 0 0 1px rgb(8 48 27 / 55%), 0 0 10px rgb(62 230 126 / 75%);
+  animation: discard-in .25s ease-out both;
+}
 .discard-empty { color: #c3cdb7; font-size: calc(11px + var(--table-font-increase, 0px)); }
 
 @keyframes discard-in { from { opacity: .5; transform: translateY(-2px); } to { opacity: 1; transform: none; } }

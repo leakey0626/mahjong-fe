@@ -557,9 +557,9 @@ function stopPointer(event) {
 .hand-cell.is-suggested:not(.is-selected):not(.is-source) .hand-face::after {
   position: absolute;
   inset: -1px;
-  border: 2px dashed #e0a63a;
+  border: 2px dashed #3ee67e;
   border-radius: 12%;
-  box-shadow: 0 0 9px rgb(224 166 58 / 55%);
+  box-shadow: 0 0 0 1px rgb(8 48 27 / 55%), 0 0 10px rgb(62 230 126 / 75%);
   content: '';
   pointer-events: none;
   animation: hand-hint-pulse 1.6s ease-in-out infinite;
