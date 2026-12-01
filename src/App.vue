@@ -233,12 +233,15 @@ const positions = computed(() => {
 })
 const opponentPositions = computed(() => positions.value.slice(0, 3))
 const south = computed(() => positions.value[3])
-const discardGroups = computed(() => positions.value.map(({ position, seat }) => ({
-  position,
-  index: seat.seat_index,
-  name: seat.seat_index === mySeat.value ? '我' : seat.nickname,
-  tiles: hand.value?.discards?.[seat.seat_index] || [],
-})))
+const discardGroups = computed(() => {
+  const [north, west, east, south] = positions.value
+  return [east, north, west, south].map(({ position, seat }) => ({
+    position,
+    index: seat.seat_index,
+    name: seat.seat_index === mySeat.value ? '我' : seat.nickname,
+    tiles: hand.value?.discards?.[seat.seat_index] || [],
+  }))
+})
 const names = computed(() => seats.value.map((seat) => playerName(seats.value, seat.seat_index)))
 const diceScoreboard = computed(() => {
   const scores = new Map()

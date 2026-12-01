@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { computed } from 'vue'
 import MahjongTile from './MahjongTile.vue'
 import { SUITS } from '../game.js'
 
@@ -13,14 +13,11 @@ const props = defineProps({
 
 const directions = {
   north: { label: '对家', arrow: '↑' },
-  west: { label: '左家', arrow: '←' },
-  east: { label: '右家', arrow: '→' },
+  west: { label: '上家', arrow: '←' },
+  east: { label: '下家', arrow: '→' },
   south: { label: '下方', arrow: '↓' },
 }
 const ranks = '一二三四五六七八九'
-const lanes = new Map()
-const laneWidths = new WeakMap()
-let laneObserver
 const latest = computed(() => {
   const discard = props.lastDiscard
   const claim = props.claim
@@ -42,44 +39,6 @@ function isLatest(group, tile, index) {
   return !props.claim?.rob_kong && discard?.seat_index === group.index && index === group.tiles.length - 1
     && discard.tile.suit === tile.suit && discard.tile.rank === tile.rank
 }
-
-function rememberLane(seat, element) {
-  const previous = lanes.get(seat)
-  if (previous === element) return
-  if (previous) laneObserver?.unobserve(previous)
-  if (element) {
-    lanes.set(seat, element)
-    laneObserver?.observe(element)
-  } else {
-    lanes.delete(seat)
-  }
-}
-
-function scrollToNewest(lane) {
-  lane.scrollLeft = lane.scrollWidth
-}
-
-onMounted(() => {
-  laneObserver = new ResizeObserver((entries) => {
-    for (const { target, contentRect } of entries) {
-      if (laneWidths.get(target) === contentRect.width) continue
-      laneWidths.set(target, contentRect.width)
-      scrollToNewest(target)
-    }
-  })
-  lanes.forEach((lane) => {
-    scrollToNewest(lane)
-    laneObserver.observe(lane)
-  })
-})
-onUnmounted(() => laneObserver?.disconnect())
-watch(() => props.groups.map((group) => group.tiles.length), async (counts, previousCounts) => {
-  const updatedLanes = props.groups.filter((group, index) => counts[index] !== previousCounts[index])
-    .map((group) => lanes.get(group.index))
-    .filter((lane) => lane && lane.scrollWidth - lane.clientWidth - lane.scrollLeft <= 3)
-  await nextTick()
-  updatedLanes.forEach(scrollToNewest)
-})
 </script>
 
 <template>
@@ -118,9 +77,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
         </span>
         <div
           class="discard-tiles"
-          :ref="(element) => rememberLane(group.index, element)"
           :aria-label="`${directions[group.position].label}${group.name ? ` ${group.name}` : ''}的弃牌，共 ${group.tiles.length} 张`"
-          :tabindex="group.tiles.length ? 0 : undefined"
           role="group"
         >
           <MahjongTile
@@ -199,9 +156,11 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 }
 
 .discard-lane {
+  --river-tile-padding: 3px;
+  --river-line-height: calc(var(--river-tile-width) / .76 + 2 * var(--river-tile-padding));
   display: grid;
   grid-template-columns: minmax(60px, 85px) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 4px;
   min-width: 0;
   border: 1px solid #becda337;
@@ -216,7 +175,7 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 .discard-lane[data-position='west'] { grid-area: west; }
 .discard-lane[data-position='east'] { grid-area: east; }
 .discard-lane[data-position='south'] { grid-area: south; }
-.discard-owner { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: calc(11px + var(--table-font-increase, 0px)); }
+.discard-owner { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: var(--river-line-height); font-size: calc(11px + var(--table-font-increase, 0px)); }
 .discard-direction { flex: none; width: 12px; color: #e7d6a4; text-align: center; }
 .discard-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .discard-lane-recent .discard-owner { color: #fae8b8; font-weight: 750; }
@@ -224,19 +183,14 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
 .discard-tiles {
   --tile-width: var(--river-tile-width);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  min-height: calc(var(--river-tile-width) / .76 + 6px);
-  gap: 2px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 3px;
-  overscroll-behavior-inline: contain;
-  scrollbar-color: #a6b491 transparent;
-  scrollbar-width: thin;
+  min-height: var(--river-line-height);
+  gap: 4px 2px;
+  padding: var(--river-tile-padding);
 }
 
-.discard-tiles:focus-visible { outline: 1px solid #f8dfa6; outline-offset: -1px; }
 .discard-latest-tile {
   outline: 2px dashed #3ee67e;
   box-shadow: 0 0 0 1px rgb(8 48 27 / 55%), 0 0 10px rgb(62 230 126 / 75%);
@@ -261,17 +215,13 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .discard-lane { grid-template-columns: minmax(0, 48px) minmax(0, 1fr); gap: 1px; padding-inline: 3px 1px; }
   .discard-owner { gap: 2px; font-size: calc(10px + var(--table-font-increase, 0px)); }
   .discard-direction { width: 10px; }
-  .discard-tiles { gap: 1px; }
+  .discard-tiles { column-gap: 1px; }
 }
 
 @media (max-width: 570px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
   .discard-lanes {
-    grid-template-areas: 'north north' 'west east' 'south south';
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .discard-lane:is([data-position='north'], [data-position='south']) {
-    justify-self: center;
-    width: 76%;
+    grid-template-areas: 'east' 'north' 'west' 'south';
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -289,10 +239,9 @@ watch(() => props.groups.map((group) => group.tiles.length), async (counts, prev
   .discard-recent { grid-area: recent; justify-items: start; min-height: 0; }
   .discard-recent-note { min-height: 24px; padding: 1px 5px; font-size: calc(11px + var(--table-font-increase, 0px)); }
   .discard-lanes { grid-area: river; }
-  .discard-lane { grid-template-columns: minmax(0, 63px) minmax(0, 1fr); gap: 2px; padding-inline: 4px 2px; }
+  .discard-lane { --river-tile-padding: 2px; grid-template-columns: minmax(0, 63px) minmax(0, 1fr); gap: 2px; padding-inline: 4px 2px; }
   .discard-owner { gap: 3px; font-size: calc(11px + var(--table-font-increase, 0px)); }
   .discard-direction { width: 10px; }
-  .discard-tiles { min-height: calc(var(--river-tile-width) / .76 + 4px); padding: 2px; }
 }
 
 @media (orientation: landscape) and (max-height: 280px) {
