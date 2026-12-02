@@ -70,7 +70,6 @@
 .seat-option-group .seat-option:focus-visible { outline-offset: -3px; }
 .seat-remove { grid-column: 1 / -1; border-color: #bd927d; background: #eed8cc; color: #743529; }
 .seat-watch + .seat-remove { grid-column: auto; }
-.seat-cooldown { grid-column: 1 / -1; text-align: center; padding-block: 2px; color: #75614b; font-size: 11px; }
 
 .seat-speech, .seat-effect { pointer-events: none; }
 .seat-speech {

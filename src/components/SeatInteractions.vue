@@ -26,7 +26,6 @@ const board = ref(null)
 const menu = ref(null)
 const menuPosition = ref({})
 const active = shallowRef(null)
-const cooling = ref(false)
 const visuals = shallowRef([])
 const speechAnnouncement = ref('')
 const visibleGift = shallowRef(null)
@@ -34,7 +33,6 @@ const giftQueue = []
 const visualTimers = new Map()
 const playerNames = new Map()
 let giftTimer
-let cooldownTimer
 let layoutFrame
 const seenEvents = new Map()
 let table = ''
@@ -93,7 +91,6 @@ function choose(kind) {
     return
   }
   if (!props.canSend) return
-  if (Object.hasOwn(gifts, kind) && cooling.value) return
   close(true)
   emit('send', kind, selection.own ? undefined : selection.seat.user_id)
 }
@@ -106,12 +103,6 @@ function handleEscape(event) {
   if (event.key !== 'Escape' || !active.value) return
   close(true)
   event.preventDefault()
-}
-
-function setCooldown(milliseconds) {
-  clearTimeout(cooldownTimer)
-  cooling.value = milliseconds > 0
-  if (cooling.value) cooldownTimer = setTimeout(() => { cooling.value = false }, milliseconds)
 }
 
 function queueGift(gift) {
@@ -251,7 +242,6 @@ function handleView(view) {
     if (seat.user_id && seat.nickname) playerNames.set(seat.user_id, seat.nickname)
   }
   if (active.value && (view?.table_ended || !props.seats.some((seat) => seat.user_id === active.value.seat.user_id))) close()
-  setCooldown(view?.table_ended ? 0 : view?.avatar_gift_cooldown_ms || 0)
   const cutoff = view?.server_time * 1000 - 4000
   for (const [seq, occurredAt] of seenEvents) {
     if (occurredAt <= cutoff) seenEvents.delete(seq)
@@ -277,7 +267,6 @@ onMounted(() => {
 onUnmounted(() => {
   close()
   clearVisuals()
-  clearTimeout(cooldownTimer)
   cancelAnimationFrame(layoutFrame)
   document.removeEventListener('pointerdown', handleOutside, true)
   document.removeEventListener('keydown', handleEscape)
@@ -310,8 +299,7 @@ onUnmounted(() => {
       <template v-else>
         <button v-if="showWatch" type="button" class="seat-option seat-watch" @click="choose('watch')">观战</button>
         <template v-if="canSend">
-          <button v-for="(gift, kind) in gifts" :key="kind" type="button" class="seat-option" :disabled="cooling" @click="choose(kind)"><span aria-hidden="true">{{ gift.icon }}</span> {{ gift.label }}</button>
-          <small v-if="cooling" class="seat-cooldown">互动冷却中</small>
+          <button v-for="(gift, kind) in gifts" :key="kind" type="button" class="seat-option" @click="choose(kind)"><span aria-hidden="true">{{ gift.icon }}</span> {{ gift.label }}</button>
         </template>
         <button v-if="active.canRemove" type="button" class="seat-option seat-remove" :disabled="!canKick" @click="choose('remove')">请走</button>
       </template>
