@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 const props = defineProps({
   view: { type: Object, default: null },
@@ -10,7 +10,7 @@ const props = defineProps({
   sound: Boolean,
   playInteraction: { type: Function, default: null },
 })
-const emit = defineEmits(['send', 'remove-bot'])
+const emit = defineEmits(['send', 'remove-bot', 'watch'])
 
 const replyGroups = [
   { label: '打招呼', options: [['greet', '问候'], ['thanks', '感谢'], ['goodbye', '再见']] },
@@ -41,6 +41,11 @@ let table = ''
 let giftKey = 0
 let giftPushing = false
 let mounted = false
+
+const showWatch = computed(() => Boolean(
+  active.value && (props.view?.my_seat ?? -1) < 0 && !active.value.own
+  && active.value.seat.seat_index !== props.view?.spectator_seat_index,
+))
 
 function avatar(userId, seatIndex = -1) {
   const arena = board.value?.closest('.arena')
@@ -76,6 +81,11 @@ defineExpose({ open })
 function choose(kind) {
   const selection = active.value
   if (!selection) return
+  if (kind === 'watch') {
+    close(true)
+    emit('watch', selection.seat)
+    return
+  }
   if (kind === 'remove') {
     if (!props.canKick) return
     close(true)
@@ -298,6 +308,7 @@ onUnmounted(() => {
         </div>
       </template>
       <template v-else>
+        <button v-if="showWatch" type="button" class="seat-option seat-watch" @click="choose('watch')">观战</button>
         <template v-if="canSend">
           <button v-for="(gift, kind) in gifts" :key="kind" type="button" class="seat-option" :disabled="cooling" @click="choose(kind)"><span aria-hidden="true">{{ gift.icon }}</span> {{ gift.label }}</button>
           <small v-if="cooling" class="seat-cooldown">互动冷却中</small>

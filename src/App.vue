@@ -336,6 +336,10 @@ async function openSeatAvatar(seat, event) {
   }
 }
 
+function watchSeat(seat) {
+  if (enabled.value) return setSpectatorSeat(seat.seat_index)
+}
+
 function sendInteraction(kind, target) {
   return command(COMMAND.INTERACT, { interaction_kind: kind, ...(target ? { target_user_id: target } : {}) })
 }
@@ -634,7 +638,7 @@ onUnmounted(() => {
             ref="seatInteractions" :view="view" :seats="seats" :user-id="session?.userId"
             :can-send="seated && !pendingLeave && !ended && enabled" :can-kick="canKickBots"
             :sound="sound" :play-interaction="playInteraction"
-            @send="sendInteraction" @remove-bot="openBotRemoval"
+            @send="sendInteraction" @remove-bot="openBotRemoval" @watch="watchSeat"
           />
           <div class="arena-content">
             <div class="arena-table">
@@ -656,7 +660,7 @@ onUnmounted(() => {
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
                     :src="src" :user-id="seat.user_id" :seat-index="seat.seat_index" :label="nickname"
-                    :interactive="interactiveAvatar(seat)" :view-switch="!seated"
+                    :interactive="interactiveAvatar(seat)" :view-switch="!seated && !canRemoveBot(seat)"
                     @open="openSeatAvatar(seat, $event)"
                   />
                 </template>
@@ -711,7 +715,7 @@ onUnmounted(() => {
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
                     :src="src" :user-id="south.seat.user_id" :seat-index="south.seat.seat_index" :label="nickname"
-                    :interactive="interactiveAvatar(south.seat)" :view-switch="!seated"
+                    :interactive="interactiveAvatar(south.seat)" :view-switch="!seated && !canRemoveBot(south.seat)"
                     :current-view="spectatorSeat === south.seat.seat_index"
                     @open="openSeatAvatar(south.seat, $event)"
                   />
