@@ -21,14 +21,12 @@ const isPortrait = ref(portrait.matches)
 const isInstalled = ref(installed.matches || navigator.standalone === true)
 const isFullscreen = ref(false)
 const isEntering = ref(false)
-const dismissed = ref(false)
 const showHelp = ref(false)
 const scrollHint = ref(false)
 let triedOnRotation = false
 let triedOnTap = false
 let hintTimer = 0
 
-const showRotate = computed(() => isTouch.value && isPortrait.value && !dismissed.value)
 const buttonLabel = computed(() => {
   if (isFullscreen.value) return '退出全屏'
   return requestFullscreen ? '进入全屏' : '隐藏地址栏'
@@ -106,7 +104,6 @@ async function toggleFullscreen() {
 }
 
 function dismissGuide() {
-  if (showRotate.value) dismissed.value = true
   showHelp.value = false
 }
 
@@ -132,7 +129,7 @@ watchEffect(() => {
 
 watchEffect(() => {
   if (!guide.value) return
-  const open = !isEntering.value && (showRotate.value || showHelp.value)
+  const open = !isEntering.value && showHelp.value
   if (open && !guide.value.open) guide.value.showModal()
   if (!open && guide.value.open) guide.value.close()
 }, { flush: 'post' })
@@ -178,24 +175,15 @@ onUnmounted(() => {
 
   <dialog ref="guide" class="landscape-guide" aria-labelledby="landscape-title" aria-describedby="landscape-description" @cancel.prevent="dismissGuide">
     <div class="guide-content">
-      <svg v-if="showRotate" class="rotate-icon" viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="8" y="4" width="18" height="31" rx="4" opacity=".5" />
-        <path d="M35 6a14 14 0 0 1 16 10m-5-2 5 3 3-5" />
-        <rect x="30" y="22" width="29" height="18" rx="4" />
-        <path d="M41 36h7" />
-      </svg>
-      <h2 id="landscape-title">{{ showRotate ? '请横屏打牌' : isIPhone ? '隐藏地址栏' : '全屏提示' }}</h2>
-      <p id="landscape-description" v-if="showRotate">转动手机横屏，牌更大，点选也更方便。</p>
-      <p :id="showRotate ? undefined : 'landscape-description'" v-if="!isInstalled && isIPhone && (!requestFullscreen || showHelp)" class="guide-detail">
+      <h2 id="landscape-title">{{ isIPhone ? '隐藏地址栏' : '全屏提示' }}</h2>
+      <p v-if="!isInstalled && isIPhone" id="landscape-description" class="guide-detail">
         iOS Safari 不支持网页自动全屏：横屏后上滑页面可收起地址栏，或在地址栏旁的「aA」菜单选择「隐藏工具栏」。
       </p>
-      <p :id="showRotate ? undefined : 'landscape-description'" v-else-if="showHelp" class="guide-detail" role="status">
+      <p v-else id="landscape-description" class="guide-detail" role="status">
         当前浏览器限制了网页全屏，可以继续横屏打牌。
       </p>
-      <p v-else-if="showRotate && !isInstalled && !isFullscreen && requestFullscreen" class="guide-detail">横屏后轻点页面，即可尝试全屏。</p>
       <div class="guide-actions">
-        <button v-if="showRotate && !isInstalled && !isFullscreen && !showHelp && requestFullscreen" type="button" class="button primary" @click="enterFullscreen(true)">进入全屏</button>
-        <button type="button" class="button quiet" @click="dismissGuide">{{ showRotate ? '继续竖屏' : '知道了' }}</button>
+        <button type="button" class="button quiet" @click="dismissGuide">知道了</button>
       </div>
     </div>
   </dialog>
@@ -246,7 +234,6 @@ onUnmounted(() => {
 
 .landscape-guide::backdrop { background: #182821a8; }
 .guide-content { display: grid; justify-items: center; gap: 8px; }
-.rotate-icon { width: 64px; height: 48px; color: var(--green); }
 .guide-content h2 { font: 820 25px/1.15 var(--serif); }
 .guide-content p { font-size: 14px; line-height: 1.5; }
 .guide-content .guide-detail { color: var(--muted); font-size: 13px; }
