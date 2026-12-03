@@ -69,7 +69,7 @@
 .seat-option-group .seat-option + .seat-option { border-top: 1px solid #e6d8c2; }
 .seat-option-group .seat-option:focus-visible { outline-offset: -3px; }
 .seat-remove { grid-column: 1 / -1; border-color: #bd927d; background: #eed8cc; color: #743529; }
-.seat-watch + .seat-remove { grid-column: auto; }
+.seat-menu.seat-remove-menu { grid-template-columns: max-content; }
 
 .seat-speech, .seat-effect { pointer-events: none; }
 .seat-speech {

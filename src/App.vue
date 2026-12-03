@@ -326,18 +326,19 @@ function interactiveAvatar(seat) {
 }
 
 async function openSeatAvatar(seat, event) {
-  if (seated.value || canRemoveBot(seat)) {
-    seatInteractions.value?.open(seat, event, { canRemove: canRemoveBot(seat) })
+  if (seated.value) {
+    seatInteractions.value?.open(seat, event)
     return
   }
+  seatInteractions.value?.dismiss(event.currentTarget)
   if (enabled.value && await setSpectatorSeat(seat.seat_index) && event.detail === 0) {
     const selected = document.querySelector('.arena .seat-portrait[aria-pressed="true"]')
     selected?.focus({ preventScroll: true })
   }
 }
 
-function watchSeat(seat) {
-  if (enabled.value) return setSpectatorSeat(seat.seat_index)
+function openBotRemovalBubble(seat, trigger) {
+  if (canRemoveBot(seat)) seatInteractions.value?.openRemove(seat, trigger)
 }
 
 function sendInteraction(kind, target) {
@@ -638,7 +639,7 @@ onUnmounted(() => {
             ref="seatInteractions" :view="view" :seats="seats" :user-id="session?.userId"
             :can-send="seated && !pendingLeave && !ended && enabled" :can-kick="canKickBots"
             :sound="sound" :play-interaction="playInteraction"
-            @send="sendInteraction" @remove-bot="openBotRemoval" @watch="watchSeat"
+            @send="sendInteraction" @remove-bot="openBotRemoval"
           />
           <div class="arena-content">
             <div class="arena-table">
@@ -660,8 +661,8 @@ onUnmounted(() => {
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
                     :src="src" :user-id="seat.user_id" :seat-index="seat.seat_index" :label="nickname"
-                    :interactive="interactiveAvatar(seat)" :view-switch="!seated && !canRemoveBot(seat)"
-                    @open="openSeatAvatar(seat, $event)"
+                    :interactive="interactiveAvatar(seat)" :view-switch="!seated" :removable="canRemoveBot(seat)"
+                    @open="openSeatAvatar(seat, $event)" @longpress="openBotRemovalBubble(seat, $event)"
                   />
                 </template>
               </SeatPanel>
@@ -715,9 +716,9 @@ onUnmounted(() => {
                 <template #portrait="{ src, nickname }">
                   <SeatAvatar
                     :src="src" :user-id="south.seat.user_id" :seat-index="south.seat.seat_index" :label="nickname"
-                    :interactive="interactiveAvatar(south.seat)" :view-switch="!seated && !canRemoveBot(south.seat)"
+                    :interactive="interactiveAvatar(south.seat)" :view-switch="!seated" :removable="canRemoveBot(south.seat)"
                     :current-view="spectatorSeat === south.seat.seat_index"
-                    @open="openSeatAvatar(south.seat, $event)"
+                    @open="openSeatAvatar(south.seat, $event)" @longpress="openBotRemovalBubble(south.seat, $event)"
                   />
                 </template>
               </SeatPanel>
@@ -954,7 +955,7 @@ onUnmounted(() => {
             </li>
           </ul>
           <p v-if="botChoices.length" class="muted">
-            {{ occupied === 4 ? '牌桌已坐满。' : '点选机器人加入牌桌。' }}点牌桌上的机器人头像可以请走它。
+            {{ occupied === 4 ? '牌桌已坐满。' : '点选机器人加入牌桌。' }}长按牌桌上的机器人头像可以请走它。
           </p>
           <button v-else-if="modalError" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">重试</button>
           <p v-else class="muted">暂无机器人</p>

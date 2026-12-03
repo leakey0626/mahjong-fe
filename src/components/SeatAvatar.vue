@@ -1,7 +1,7 @@
 <script setup>
-import { onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 
-defineProps({
+const props = defineProps({
   src: { type: String, required: true },
   userId: { type: Number, required: true },
   seatIndex: { type: Number, default: -1 },
@@ -9,24 +9,37 @@ defineProps({
   interactive: Boolean,
   viewSwitch: Boolean,
   currentView: Boolean,
+  removable: Boolean,
 })
-const emit = defineEmits(['open'])
+const emit = defineEmits(['open', 'longpress'])
 
 const showName = ref(false)
+const ariaLabel = computed(() => {
+  if (!props.interactive) return undefined
+  if (props.removable) return props.viewSwitch ? `从${props.label}的视角观战，长按请走机器人` : `长按请走${props.label}`
+  return props.viewSwitch ? `从${props.label}的视角观战` : `${props.label}的头像选项`
+})
+const title = computed(() => props.removable ? `长按请走 ${props.label}` : props.label)
 let pointer
 let held = false
 let pressTimer
 let nameTimer
 
 function startPress(event) {
-  if (!event.isPrimary || event.pointerType !== 'touch') return
+  if (!event.isPrimary || event.button !== 0) return
   held = false
   clearTimeout(nameTimer)
   showName.value = false
   pointer = event
+  const trigger = event.currentTarget?.querySelector('.seat-portrait')
   pressTimer = setTimeout(() => {
-    held = true
-    showName.value = true
+    if (props.removable) {
+      held = true
+      emit('longpress', trigger)
+    } else if (pointer?.pointerType === 'touch') {
+      held = true
+      showName.value = true
+    }
   }, 500)
 }
 
@@ -66,10 +79,10 @@ onUnmounted(() => {
     <component
       :is="interactive ? 'button' : 'span'"
       :type="interactive ? 'button' : undefined"
-      :aria-label="interactive ? (viewSwitch ? `从${label}的视角观战` : `${label}的头像选项`) : undefined"
-      :title="label"
-      :aria-expanded="interactive && !viewSwitch ? 'false' : undefined"
-      :aria-controls="interactive && !viewSwitch ? 'seat-interaction-menu' : undefined"
+      :aria-label="ariaLabel"
+      :title="title"
+      :aria-expanded="interactive && (removable || !viewSwitch) ? 'false' : undefined"
+      :aria-controls="interactive && (removable || !viewSwitch) ? 'seat-interaction-menu' : undefined"
       :aria-pressed="interactive && viewSwitch ? currentView : undefined"
       class="seat-portrait"
       :class="{ 'seat-portrait-action': interactive }"
@@ -80,7 +93,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.seat-avatar-anchor { position: relative; flex: none; line-height: 0; }
+.seat-avatar-anchor { position: relative; flex: none; line-height: 0; -webkit-touch-callout: none; user-select: none; }
 .seat-portrait {
   display: grid;
   place-items: center;

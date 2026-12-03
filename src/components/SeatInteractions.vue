@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 const props = defineProps({
   view: { type: Object, default: null },
@@ -10,7 +10,7 @@ const props = defineProps({
   sound: Boolean,
   playInteraction: { type: Function, default: null },
 })
-const emit = defineEmits(['send', 'remove-bot', 'watch'])
+const emit = defineEmits(['send', 'remove-bot'])
 
 const replyGroups = [
   { label: '打招呼', options: [['greet', '问候'], ['thanks', '感谢'], ['goodbye', '再见']] },
@@ -40,11 +40,6 @@ let giftKey = 0
 let giftPushing = false
 let mounted = false
 
-const showWatch = computed(() => Boolean(
-  active.value && (props.view?.my_seat ?? -1) < 0 && !active.value.own
-  && active.value.seat.seat_index !== props.view?.spectator_seat_index,
-))
-
 function avatar(userId, seatIndex = -1) {
   const arena = board.value?.closest('.arena')
   return (seatIndex >= 0 ? arena?.querySelector(`[data-seat-avatar-seat="${seatIndex}"]`) : null)
@@ -60,12 +55,12 @@ function close(restoreFocus = false) {
   }
 }
 
-async function open(seat, event, { canRemove = false } = {}) {
+async function open(seat, event) {
   const trigger = event.currentTarget
   const toggle = trigger === active.value?.trigger
   close()
   if (toggle || !seat?.user_id || !trigger) return
-  const selection = { seat, trigger, canRemove, own: seat.user_id === props.userId }
+  const selection = { seat, trigger, own: seat.user_id === props.userId, removeOnly: false }
   active.value = selection
   trigger.setAttribute('aria-expanded', 'true')
   await nextTick()
@@ -74,16 +69,26 @@ async function open(seat, event, { canRemove = false } = {}) {
   if (event.detail === 0) menu.value?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
 }
 
-defineExpose({ open })
+async function openRemove(seat, trigger) {
+  if (!seat?.user_id || !trigger) return
+  close()
+  const selection = { seat, trigger, own: seat.user_id === props.userId, removeOnly: true }
+  active.value = selection
+  trigger.setAttribute('aria-expanded', 'true')
+  await nextTick()
+  if (active.value !== selection) return
+  layout()
+}
+
+function dismiss(trigger) {
+  if (trigger && active.value?.trigger === trigger) close()
+}
+
+defineExpose({ open, openRemove, dismiss })
 
 function choose(kind) {
   const selection = active.value
   if (!selection) return
-  if (kind === 'watch') {
-    close(true)
-    emit('watch', selection.seat)
-    return
-  }
   if (kind === 'remove') {
     if (!props.canKick) return
     close(true)
@@ -288,20 +293,18 @@ onUnmounted(() => {
   </div>
   <Teleport to="body">
     <div
-      v-if="active" id="seat-interaction-menu" ref="menu" class="seat-menu" :class="{ 'seat-quick-menu': active.own }" :style="menuPosition"
-      role="group" :aria-label="active.own ? '快捷回复' : '互动选项'"
+      v-if="active" id="seat-interaction-menu" ref="menu" class="seat-menu"
+      :class="{ 'seat-quick-menu': active.own, 'seat-remove-menu': active.removeOnly }" :style="menuPosition"
+      role="group" :aria-label="active.removeOnly ? '机器人选项' : active.own ? '快捷回复' : '互动选项'"
     >
       <template v-if="active.own">
         <div v-for="group in replyGroups" :key="group.label" class="seat-option-group" role="group" :aria-label="group.label">
           <button v-for="[kind, label] in group.options" :key="kind" type="button" class="seat-option" :disabled="!canSend" @click="choose(kind)">{{ label }}</button>
         </div>
       </template>
+      <button v-else-if="active.removeOnly" type="button" class="seat-option seat-remove" :disabled="!canKick" @click="choose('remove')">请走</button>
       <template v-else>
-        <button v-if="showWatch" type="button" class="seat-option seat-watch" @click="choose('watch')">观战</button>
-        <template v-if="canSend">
-          <button v-for="(gift, kind) in gifts" :key="kind" type="button" class="seat-option" @click="choose(kind)"><span aria-hidden="true">{{ gift.icon }}</span> {{ gift.label }}</button>
-        </template>
-        <button v-if="active.canRemove" type="button" class="seat-option seat-remove" :disabled="!canKick" @click="choose('remove')">请走</button>
+        <button v-for="(gift, kind) in gifts" :key="kind" type="button" class="seat-option" @click="choose(kind)"><span aria-hidden="true">{{ gift.icon }}</span> {{ gift.label }}</button>
       </template>
     </div>
     <div
