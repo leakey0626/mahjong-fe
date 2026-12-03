@@ -12,7 +12,7 @@ const props = defineProps({
   canDiscard: Boolean,
   exchangeActive: Boolean,
   exchangeEnabled: Boolean,
-  discardable: { type: Function, default: null },
+  dimmed: { type: Function, default: null },
   suggestedTiles: { type: Array, default: () => [] },
   disabled: Boolean,
 })
@@ -108,12 +108,12 @@ function cellLabel(entry, row, column) {
   const position = `第 ${row + 1} 行第 ${column + 1} 列`
   if (!entry) return `${position}，空位`
   const drawn = entry.id === drawnId.value ? '，刚摸入' : ''
-  const restricted = restrictedDiscard(entry) ? '，须先打缺门' : restrictedExchange(entry) ? '，须选同花色' : ''
+  const restricted = dimmedEntry(entry) ? '，非缺门牌' : restrictedExchange(entry) ? '，须选同花色' : ''
   return `${tileLabel(entry.tile)}${drawn}${restricted}，${position}`
 }
 
-function restrictedDiscard(entry) {
-  return entry && props.canDiscard && props.discardable && !props.discardable(entry.tile)
+function dimmedEntry(entry) {
+  return entry && props.canDiscard && props.dimmed && props.dimmed(entry.tile)
 }
 
 function restrictedExchange(entry) {
@@ -224,7 +224,7 @@ function clickCell(event, index) {
 }
 
 function canDiscardEntry(entry) {
-  return entry && props.canDiscard && !props.exchangeActive && !restrictedDiscard(entry)
+  return entry && props.canDiscard && !props.exchangeActive
 }
 
 function discardCell(index) {
@@ -377,7 +377,7 @@ function stopPointer(event) {
                 'is-selected': isSelected(entry),
                 'is-suggested': isSuggested(entry),
                 'is-drawn': entry && entry.id === drawnId,
-                'is-restricted': restrictedDiscard(entry) || restrictedExchange(entry),
+                'is-restricted': dimmedEntry(entry) || restrictedExchange(entry),
                 'is-source': dragSource === rowIndex * HAND_COLUMNS + columnIndex,
                 'is-target': previewShifts && dragTarget === rowIndex * HAND_COLUMNS + columnIndex,
               }"

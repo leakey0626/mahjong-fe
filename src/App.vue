@@ -149,7 +149,7 @@ const deadline = computed(() => {
   return myTurn.value ? hand.value.deadline : 0
 })
 const remaining = computed(() => secondsUntil(deadline.value))
-const discardRequiredSuit = computed(() => {
+const heldDingqueSuit = computed(() => {
   if (!myPlayer.value?.has_dingque) return 0
   const suit = myPlayer.value.dingque_suit
   return (hand.value?.my_tiles || []).some((tile) => tile.suit === suit) ? suit : 0
@@ -294,13 +294,7 @@ const dock = computed(() => {
   if (phase.value === PHASE.DINGQUE) return { title: '缺门已选', text: '等待其他玩家选定后一起亮出。' }
   if (canRespond.value) return { title: claim.value.rob_kong ? '可以抢杠胡' : '请选择鸣牌', text: '' }
   if (showThinking.value) return { title: '对局中' }
-  if (myTurn.value) {
-    const required = discardRequiredSuit.value ? `先打缺门的${SUITS[discardRequiredSuit.value - 1]}牌` : ''
-    const text = selectedTile.value && !discardable(selectedTile.value)
-      ? `${tileName(selectedTile.value)}暂不可打，${required}`
-      : required || '双击手牌，或点选后点出牌。'
-    return { title: '轮到你出牌', text }
-  }
+  if (myTurn.value) return { title: '轮到你出牌', text: '双击手牌，或点选后点出牌。' }
   if (phase.value === PHASE.PLAYING) return { title: `等待 ${names.value[hand.value.acting_seat]} 出牌` }
   const readiness = `${readyCount.value}/4 位玩家已准备`
   return {
@@ -354,7 +348,11 @@ function secondsUntil(timestamp) {
 }
 
 function discardable(tile) {
-  return Boolean(tile && (!discardRequiredSuit.value || tile.suit === discardRequiredSuit.value))
+  return Boolean(tile)
+}
+
+function dimmedByDingque(tile) {
+  return Boolean(tile && heldDingqueSuit.value && tile.suit !== heldDingqueSuit.value)
 }
 
 function sameTile(left, right) {
@@ -733,7 +731,7 @@ onUnmounted(() => {
                   :hand-key="hand.hand_id"
                   :can-discard="myTurn && enabled"
                   :disabled="busy"
-                  :discardable="discardable"
+                  :dimmed="dimmedByDingque"
                   :exchange-active="exchanging"
                   :exchange-enabled="canExchange"
                   :suggested-tiles="hintTiles"
