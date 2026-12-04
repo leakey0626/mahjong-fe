@@ -32,6 +32,9 @@ const botPortraits = new Set([
   'orange-plush',
   'pig-with-fish',
   'cow-handshake',
+  'scarf-penguin',
+  'smiling-gray-cat',
+  'thinking-face',
 ])
 
 export function portraitIndex(avatar, userId) {

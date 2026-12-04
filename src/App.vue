@@ -54,6 +54,7 @@ let modalRequest = 0
 
 const emptySeats = Array.from({ length: 4 }, (_, seat_index) => ({ seat_index, status: 0 }))
 const emptyTiles = []
+const botTiers = ['S', 'A', 'B']
 const hand = computed(() => view.value?.hand)
 const prehand = computed(() => view.value?.prehand)
 const mySeat = computed(() => view.value?.my_seat ?? -1)
@@ -71,7 +72,14 @@ const occupiedBots = computed(() => new Map(
   seats.value.filter((seat) => seat.is_bot && seat.status === 1).map((seat) => [seat.user_id, seat]),
 ))
 const botToRemove = computed(() => occupiedBots.value.get(removeBotUserId.value))
-const botChoices = computed(() => bots.value.map((bot) => ({ ...bot, seat: occupiedBots.value.get(bot.user_id) })))
+const botGroups = computed(() => {
+  const groups = new Map([...botTiers, ''].map((tier) => [tier, []]))
+  for (const bot of bots.value) {
+    const choices = groups.get(bot.tier) ?? groups.get('')
+    choices.push({ ...bot, seat: occupiedBots.value.get(bot.user_id) })
+  }
+  return [...groups].filter(([, choices]) => choices.length)
+})
 const ended = computed(() => Boolean(view.value?.table_ended))
 const closing = computed(() => Boolean(view.value?.table_closing))
 const phase = computed(() => hand.value?.phase || 0)
@@ -932,27 +940,33 @@ onUnmounted(() => {
           <p v-if="avatarStatus" role="status">{{ avatarStatus }}</p>
         </template>
         <template v-if="modal === 'bots' && !modalLoading">
-          <div v-if="botChoices.length" class="modal-actions bot-fill">
+          <div v-if="botGroups.length" class="modal-actions">
             <button
               type="button" class="button primary"
               :disabled="!canManageBots || !enabled || occupied === 4"
               @click="modalCommand(COMMAND.FILL_BOTS, {}, { dismiss: false })"
             >随机挑选</button>
           </div>
-          <ul v-if="botChoices.length" class="bot-choices">
-            <li v-for="bot in botChoices" :key="bot.bot_id">
-              <button
-                type="button" class="bot-choice" :class="{ 'bot-choice-seated': bot.seat }"
-                :disabled="!canManageBots || !enabled || occupied === 4 || Boolean(bot.seat)"
-                @click="modalCommand(COMMAND.ADD_BOT, { bot_id: bot.bot_id }, { dismiss: false })"
-              >
-                <img :src="portraitUrl(bot.avatar, bot.user_id)" alt="" width="56" height="56">
-                <strong>{{ bot.name }}</strong>
-                <small v-if="bot.seat">{{ bot.seat.pending_leave ? '本手后离开' : '已入座' }}</small>
-              </button>
-            </li>
-          </ul>
-          <p v-if="botChoices.length" class="muted">
+          <section
+            v-for="[tier, choices] in botGroups" :key="tier"
+            class="bot-tier" :data-tier="tier" :aria-label="tier ? `${tier} 级机器人` : '可选机器人'"
+          >
+            <h3 v-if="tier">{{ tier }} 级</h3>
+            <ul class="bot-choices">
+              <li v-for="bot in choices" :key="bot.bot_id">
+                <button
+                  type="button" class="bot-choice" :class="{ 'bot-choice-seated': bot.seat }"
+                  :disabled="!canManageBots || !enabled || occupied === 4 || Boolean(bot.seat)"
+                  @click="modalCommand(COMMAND.ADD_BOT, { bot_id: bot.bot_id }, { dismiss: false })"
+                >
+                  <img :src="portraitUrl(bot.avatar, bot.user_id)" alt="" width="44" height="44">
+                  <strong>{{ bot.name }}</strong>
+                  <small v-if="bot.seat">{{ bot.seat.pending_leave ? '本手后离开' : '已入座' }}</small>
+                </button>
+              </li>
+            </ul>
+          </section>
+          <p v-if="botGroups.length" class="muted">
             {{ occupied === 4 ? '牌桌已坐满。' : '点选机器人加入牌桌。' }}长按牌桌上的机器人头像可以请走它。
           </p>
           <button v-else-if="modalError" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">重试</button>
