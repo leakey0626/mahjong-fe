@@ -26,6 +26,7 @@ const {
   authenticate, logout, loadAvatar, saveAvatar, createTable, observe, returnToLobby, command, accountData, botProfiles, unlockSound, toggleAudio, previewAudio, playInteraction, setSpectatorSeat,
 } = useMahjong()
 
+const TILE_MATCH_ENABLED = false
 const authMode = ref('login')
 const nickname = ref('')
 const password = ref('')
@@ -108,7 +109,7 @@ const portraitTable = computed(() => Boolean(isPortrait.value && tableId.value
 const showPortraitHand = computed(() => portraitTable.value && showHand.value && !showResult.value
   && (seated.value || Boolean(spectatorPlayer.value)))
 provide(TILE_MATCH_CONTEXT, {
-  enabled: portraitTable,
+  enabled: computed(() => TILE_MATCH_ENABLED && portraitTable.value),
   face: matchingFace,
   inspect: (tile) => { matchingFace.value = tileFace(tile) },
 })
@@ -732,7 +733,6 @@ onUnmounted(() => {
                     :key="hand.hand_id"
                     :groups="discardGroups" :last-discard="hand.last_discard" :claim="canRespond || !seated ? claim : null"
                     :wall-remaining="hand.wall_remaining"
-                    :pending-discard-seat="portraitTable && myTurn ? mySeat : -1"
                     :show-lanes="phase !== PHASE.DINGQUE"
                   />
                   <div v-else class="table-readout">
@@ -773,6 +773,7 @@ onUnmounted(() => {
                       :tiles="hand.my_tiles || emptyTiles"
                       :drawn-tile="hand.my_drawn_tile"
                       :hand-key="hand.hand_id"
+                      :compact="portraitTable"
                       :can-discard="myTurn && enabled"
                       :disabled="busy"
                       :dimmed="dimmedByDingque"

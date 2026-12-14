@@ -80,10 +80,10 @@ function readLayout() {
   }
   const face = tile => tile.dataset.tileFace || `${tile.dataset.suit}:${tile.dataset.rank}`
   const identify = element => element.getAttribute('aria-label') || text(element) || String(element.className)
-  const limits = element => {
+  const limits = (element, bottomLimit = innerHeight) => {
     const rectangle = bounds(element)
     return rectangle.x < -1 || rectangle.y < -1 ||
-      rectangle.right > innerWidth + 1 || rectangle.bottom > innerHeight + 1
+      rectangle.right > innerWidth + 1 || rectangle.bottom > bottomLimit + 1
   }
   const blocked = element => {
     const { x, y, width, height } = bounds(element)
@@ -108,6 +108,22 @@ function readLayout() {
     ...all(hand, '.hand-cell.has-tile, .spectator-tiles .mahjong-tile, .exchange-received strong, .exchange-received .mahjong-tile'),
     ...all(dock, '.dock-actions button, .portrait-dock-copy h3, .portrait-dock-copy p, .dock-copy h3, .dock-copy p, .countdown, .dock-notice'),
   ]
+  const gameBottom = Math.max(...[arena, dock, hand].map(element => bounds(element)?.bottom ?? 0))
+  const extendedTable = gameBottom > innerHeight + 1 && all(arena, '.discard-tiles').some(river =>
+    new Set(all(river, '.mahjong-tile').map(tile => tile.offsetTop)).size > 1)
+  const bottomLimit = extendedTable ? document.scrollingElement.scrollHeight - window.scrollY : innerHeight
+  const outside = visibleContent.filter(element => limits(element, bottomLimit))
+  const covered = targets.filter(element => !limits(element) && blocked(element))
+  if (extendedTable) {
+    const startScroll = window.scrollY
+    const belowFold = [...new Set([...visibleContent, ...targets])].filter(element => bounds(element).bottom > innerHeight + 1)
+    for (const element of belowFold) {
+      if (limits(element)) element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      if (limits(element)) outside.push(element)
+      else if (targets.includes(element) && blocked(element)) covered.push(element)
+    }
+    window.scrollTo({ top: startScroll, behavior: 'instant' })
+  }
   const scrollAreas = [...new Set([arena, hand, dock].flatMap(region => all(region, '*')))].filter(element => {
     const style = getComputedStyle(element)
     return (/(auto|scroll)/.test(style.overflowX) && element.scrollWidth > element.clientWidth + 1)
@@ -159,6 +175,7 @@ function readLayout() {
   return {
     width: innerWidth,
     height: innerHeight,
+    bottomLimit,
     pageWidth: document.documentElement.scrollWidth,
     arena: bounds(arena),
     dock: bounds(dock),
@@ -180,8 +197,8 @@ function readLayout() {
     hint: text(dock?.querySelector('.portrait-hint, .hint-copy strong')),
     clocks: all(dock, '[role="timer"]').map(element => element.getAttribute('aria-label')),
     seats,
-    outside: visibleContent.filter(limits).map(identify),
-    blocked: targets.filter(element => !limits(element) && blocked(element)).map(identify),
+    outside: [...new Set(outside)].map(identify),
+    blocked: covered.map(identify),
     scrollAreas: scrollAreas.map(identify),
     clippedText: clippedText.map(identify),
     badArt,
@@ -218,12 +235,12 @@ function assertLayout(layout, { expectation, snapshot }) {
   const dockBottom = Math.round(layout.dock.bottom)
   const handBottom = Math.round(layout.hand?.bottom ?? 0)
   assert.deepEqual(layout.outside, [],
-    `Outside the ${layout.height}px viewport (board ${boardBottom}px, actions ${dockBottom}px, hand ${handBottom}px)`)
+    `Unreachable from a ${layout.height}px viewport (board ${boardBottom}px, actions ${dockBottom}px, hand ${handBottom}px)`)
   assert.deepEqual(layout.blocked, [], 'Tile or button center covered by another element')
   assert.deepEqual(layout.scrollAreas, [], 'Content requires internal scrolling')
   assert.deepEqual(layout.clippedText, [], 'Visible control or table text is clipped')
-  assert.ok(Math.max(layout.arena.bottom, layout.dock.bottom, layout.hand?.bottom ?? 0) <= layout.height + 1,
-    `Board, actions or hand extend beyond ${layout.height}px after aligning the table`)
+  assert.ok(Math.max(layout.arena.bottom, layout.dock.bottom, layout.hand?.bottom ?? 0) <= layout.bottomLimit + 1,
+    `Board, actions or hand extend beyond ${layout.bottomLimit}px after aligning the table`)
   if (snapshot.prehand && (snapshot.prehand.hand_id !== snapshot.hand?.hand_id || snapshot.hand?.phase === 5)) {
     assert.ok(layout.dice && layout.dice.bottom <= layout.height + 1, 'Dice tray should fit in the viewport')
     const scores = new Map()
@@ -354,6 +371,40 @@ async function verifyActions(page, actions) {
   }
 }
 
+async function verifyDisabledTileMatching(browser, origin) {
+  const scene = availableScenes.find(({ name }) => name === 'last-wall-turn')
+  const { page, context, errors } = await loadScene(browser, origin, { width: 390, height: 844 }, scene)
+  try {
+    const latest = page.locator('.discard-river .discard-latest-tile')
+    assert.equal(await page.locator('.arena button.mahjong-tile').count(), 0, 'Table tiles are display-only')
+    await latest.tap()
+    assert.equal(await latest.count(), 1, 'Latest discard marker stays visible')
+    assert.equal(await page.locator('[data-tile-match]').count(), 0, 'Tapping a discard does not mark equal tiles')
+
+    const hand = page.locator('.hand-matrix-compact')
+    assert.equal(await hand.getByRole('grid').getAttribute('aria-colcount'), '7')
+    const cells = hand.locator('.hand-cell.has-tile')
+    const first = cells.first()
+    await first.tap()
+    assert.equal(await first.getAttribute('aria-pressed'), 'true', 'Tapping a hand tile still selects it')
+    assert.equal(await page.locator('[data-tile-match]').count(), 0, 'Selecting a hand tile does not mark equal tiles')
+    assert.deepEqual(await page.evaluate(() => window.__mahjongFixture.commands), [])
+
+    const second = cells.nth(1)
+    const face = await second.locator('.mahjong-tile').getAttribute('data-tile-face')
+    await second.tap()
+    await second.tap()
+    await page.waitForFunction(() => window.__mahjongFixture.commands.length > 0)
+    const commands = await page.evaluate(() => window.__mahjongFixture.commands)
+    assert.equal(commands.length, 1, 'A double tap sends one command')
+    assert.equal(commands[0].kind, 5, 'A double tap still discards')
+    assert.equal(`${commands[0].tile.suit}:${commands[0].tile.rank}`, face)
+    assert.deepEqual(errors, [], 'Browser errors after tile taps')
+  } finally {
+    await context.close()
+  }
+}
+
 async function verifyRobKongDetails(page, { expectation, snapshot }) {
   const robbedKongs = snapshot.hand?.wins?.filter(win => win.rob_kong) ?? []
   if (!expectation.result || !robbedKongs.length) return
@@ -383,6 +434,63 @@ async function verifySpectatorChange(page, expectation) {
     snapshot, expectation: { ...expectation, viewerSeat: nextSeat, handCount: expectation.result ? 0 : snapshot.hand.my_tiles.length },
   })
   assert.deepEqual(await page.evaluate(() => window.__mahjongFixture.commands), [], 'A spectator view switch sends no game command')
+}
+
+async function verifyRiverGrowth(browser, origin) {
+  const opening = availableScenes.find(({ name }) => name === 'engine-ordered-double-hu-pending')
+  const dense = availableScenes.find(({ name }) => name === 'engine-ordered-early-double-hu-wall-empty')
+  const { context, page, errors } = await loadScene(browser, origin, { width: 390, height: 844 }, opening)
+  const readRivers = () => page.evaluate(() => {
+    const bounds = element => element.getBoundingClientRect().toJSON()
+    const lanes = [...document.querySelectorAll('.discard-lane')].map(lane => ({
+      position: lane.dataset.position,
+      box: bounds(lane),
+      owner: bounds(lane.querySelector('.discard-owner')),
+      tiles: [...lane.querySelectorAll('.discard-tiles > .mahjong-tile')].map(tile => ({
+        row: tile.offsetTop,
+        width: tile.getBoundingClientRect().width,
+      })),
+    })).sort((first, second) => first.box.top - second.box.top)
+    return {
+      arena: bounds(document.querySelector('.arena')),
+      readout: bounds(document.querySelector('.discard-header')),
+      controls: bounds(document.querySelector('.table-controls')),
+      lanes,
+    }
+  })
+  try {
+    const initial = await readRivers()
+    assert.ok(initial.arena.height >= 330, 'Opening tabletop has room before the rivers fill')
+
+    const { view } = dense.fixture
+    await page.evaluate(next => Object.assign(window.__mahjongFixture.snapshot, next), view)
+    await page.waitForFunction(count => document.querySelectorAll('.discard-lane[data-position="north"] .mahjong-tile').length === count,
+      view.hand.discards[0].length)
+    const filled = await readRivers()
+
+    for (const layout of [initial, filled]) {
+      assert.deepEqual(layout.lanes.map(lane => lane.position), ['east', 'north', 'west', 'south'])
+      let previousBottom = layout.readout.bottom
+      for (const lane of layout.lanes) {
+        assert.ok(lane.box.top >= previousBottom - 1, 'Each river has a separate row below the readout')
+        assert.ok(lane.box.width >= layout.arena.width * 0.9,
+          `${lane.position} river should use the full tabletop (${lane.box.width}px of ${layout.arena.width}px)`)
+        assert.ok(lane.owner.width > 0 && lane.owner.height > 0, 'Each river has a visible owner label')
+        previousBottom = lane.box.bottom
+      }
+      assert.ok(previousBottom <= layout.arena.bottom + 1, 'Rivers stay inside the tabletop')
+      assert.ok(layout.controls.top >= layout.arena.bottom - 1, 'Controls follow the tabletop as it grows')
+    }
+
+    const initialTile = initial.lanes.find(lane => lane.position === 'north').tiles[0]
+    const filledTiles = filled.lanes.find(lane => lane.position === 'north').tiles
+    assert.ok(new Set(filledTiles.map(tile => tile.row)).size > 1, 'The longer river wraps')
+    assert.ok(filled.arena.height >= initial.arena.height + initialTile.width, 'The wrapped rivers grow the tabletop')
+    assert.ok(filledTiles.every(tile => Math.abs(tile.width - initialTile.width) < 1), 'River tiles retain their width')
+    assert.deepEqual(errors, [], 'Browser errors while the rivers grow')
+  } finally {
+    await context.close()
+  }
 }
 
 async function verifyImageRecovery(browser, origin) {
@@ -426,7 +534,9 @@ test('phone portrait gameplay', { concurrency: 3 }, async t => {
   for (const engine of browserNames) {
     const browser = await launchBrowser(engine)
     try {
+      await t.test(`${engine} tile matching is off and hand taps still work`, { timeout: 15_000 }, () => verifyDisabledTileMatching(browser, origin))
       await t.test(`${engine} tile and avatar image recovery`, { timeout: 15_000 }, () => verifyImageRecovery(browser, origin))
+      await t.test(`${engine} stable and growing discard rivers`, { timeout: 15_000 }, () => verifyRiverGrowth(browser, origin))
       await Promise.all(viewports.flatMap((viewport, index) => scenes.map(scene =>
         t.test(`${engine} ${viewport.width}×${viewport.height} ${scene.name} (${scene.stage})`, { timeout: 15_000 }, async () => {
           const { context, page, fixture, errors } = await loadScene(browser, origin, viewport, scene)

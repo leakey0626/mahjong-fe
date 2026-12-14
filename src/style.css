@@ -615,13 +615,14 @@ input::placeholder { color: #8a7d6b; }
   .is-live-table-view .arena-content {
     grid-template:
       'north north north' auto
-      'west center east' auto
+      'west center east' minmax(auto, 1fr)
       'south south south' auto / var(--portrait-side-width) minmax(0, 1fr) var(--portrait-side-width);
     align-items: start;
     min-height: 0;
     gap: 4px 3px;
     padding: 8px 7px 9px;
   }
+  .is-live-table-view .arena:not(.result-arena) .arena-content { min-height: clamp(280px, 43dvh, 370px); }
   .is-live-table-view .arena-content .table-center {
     display: grid;
     align-content: center;
@@ -629,29 +630,20 @@ input::placeholder { color: #8a7d6b; }
     min-height: 0;
     gap: 3px;
   }
-  .is-live-table-view .arena-content:has(.discard-river) .table-center { align-content: start; }
-  .is-live-table-view .arena-content:has(.discard-lanes) .table-center { align-content: stretch; }
+  .is-live-table-view .arena-content:has(.discard-river) {
+    grid-template:
+      'west north east' auto
+      'center center center' minmax(auto, 1fr)
+      'south south south' auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .is-live-table-view .arena-content:has(.discard-lanes) .table-center { align-content: start; }
   .is-live-table-view .south-zone { gap: 3px; }
   .is-live-table-view .arena-content .discard-river {
     display: grid;
-    grid-template:
-      'north north' auto
-      'west east' auto
-      'center center' minmax(min-content, 1fr)
-      'south south' auto / minmax(0, var(--west-river-share, 1fr)) minmax(0, var(--east-river-share, 1fr));
-    gap: 3px;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
   }
-  .is-live-table-view .arena-content .discard-river:not(:has(.discard-lanes)) {
-    display: flex;
-    justify-content: center;
-  }
-  .is-live-table-view .discard-river:has([data-position='west'] .mahjong-tile:nth-child(13)):not(:has([data-position='east'] .mahjong-tile:nth-child(8))) {
-    --west-river-share: 2fr;
-  }
-  .is-live-table-view .discard-river:has([data-position='east'] .mahjong-tile:nth-child(13)):not(:has([data-position='west'] .mahjong-tile:nth-child(8))) {
-    --east-river-share: 2fr;
-  }
+  .is-live-table-view .discard-river :is(.discard-header, .discard-lanes) { grid-area: auto; }
   .is-live-table-view .discard-header { align-self: center; justify-content: center; flex-wrap: wrap; }
   .is-live-table-view .discard-header .table-readout { padding: 2px 5px; }
   .is-live-table-view .discard-recent { min-height: 0; }
@@ -665,29 +657,9 @@ input::placeholder { color: #8a7d6b; }
   }
   .is-live-table-view .discard-recent-owner { overflow: visible; overflow-wrap: anywhere; }
   .is-live-table-view .discard-recent-note .mahjong-tile { display: none; }
-  .is-live-table-view .discard-lanes { display: contents; }
-  .is-live-table-view .arena .discard-lane {
-    --river-tile-padding: 0px;
-    display: block;
-    justify-self: stretch;
-    border: 0;
-    padding: 0;
-    background: transparent;
-  }
-  .is-live-table-view .discard-lane:is([data-position='west'], [data-position='east']) { align-self: start; }
-  .is-live-table-view .discard-owner { display: none; }
-  .is-live-table-view .discard-tiles {
-    justify-content: center;
-    align-items: flex-start;
-    gap: 2px 1px;
-  }
-  .is-live-table-view .discard-lane[data-position='west'] .discard-tiles { justify-content: start; }
-  .is-live-table-view .discard-lane[data-position='east'] .discard-tiles { justify-content: end; }
+  .is-live-table-view .arena .discard-lane { --river-tile-padding: 2px; }
 
   .is-live-table-view .arena .seat-panel { gap: 2px; }
-  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel {
-    --table-avatar-size: var(--portrait-avatar-size);
-  }
   .is-live-table-view .arena .seat-panel .seat-plate {
     min-width: 0;
     min-height: 28px;
@@ -776,60 +748,36 @@ input::placeholder { color: #8a7d6b; }
     grid-column: 2;
   }
 
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) {
-    grid-template:
-      'north north' auto
-      'north-river north-river' auto
-      'west east' auto
-      'west-river east-river' auto
-      'center center' auto
-      'south-river south-river' auto
-      'south south' auto / minmax(72px, var(--wide-west, 1fr)) minmax(72px, var(--wide-east, 1fr));
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel {
+    --table-avatar-size: var(--portrait-avatar-size);
+    flex-direction: column;
   }
-  /* Keep room for seats with many melds even when their own river is short. */
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers] [data-position='west'] .mahjong-tile:nth-child(13)):not(:has(
-    [data-position='east'] .mahjong-tile:nth-child(8), .seat-east .seat-melds > .mahjong-meld:nth-child(3)
-  )) {
-    --wide-west: 3fr;
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-plate {
+    flex-direction: row;
+    width: 100%;
+    text-align: start;
   }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers] [data-position='east'] .mahjong-tile:nth-child(13)):not(:has(
-    [data-position='west'] .mahjong-tile:nth-child(8), .seat-west .seat-melds > .mahjong-meld:nth-child(3)
-  )) {
-    --wide-east: 3fr;
-  }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.table-center, .discard-river) { display: contents; }
-  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='north'] { grid-area: north-river; }
-  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='west'] { grid-area: west-river; }
-  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='east'] { grid-area: east-river; }
-  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='south'] { grid-area: south-river; }
-
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.seat-west, .seat-east),
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.seat-west, .seat-east) .seat-melds {
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-melds {
+    display: flex;
     flex-flow: row wrap;
   }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-west { justify-content: start; }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-east { justify-content: end; }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.seat-west, .seat-east) .seat-plate {
-    flex-direction: row;
-    width: auto;
-  }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .mahjong-meld {
-    --tile-width: var(--portrait-meld-size);
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-melds:has(> .mahjong-meld:nth-child(3)) .mahjong-meld {
+    --tile-width: min(var(--portrait-meld-size), calc((100vw - 54px) / 12));
     grid-template-columns: auto;
   }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tiles {
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tiles {
     display: grid;
     grid-template-columns: repeat(2, max-content);
   }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tile-slot {
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tile-slot {
     display: contents;
   }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) :is(.meld-tile, .meld-added-tile) {
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-melds:has(> .mahjong-meld:nth-child(3)) :is(.meld-tile, .meld-added-tile) {
     position: relative;
     inset: auto;
     transform: none;
   }
-  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-label {
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-label {
     padding: 1px 2px;
     writing-mode: horizontal-tb;
   }
@@ -962,15 +910,6 @@ input::placeholder { color: #8a7d6b; }
   .is-live-table-view .discard-recent-note { font-size: 12px; }
   .is-live-table-view .discard-header .table-readout strong { font-size: 17px; }
   .is-live-table-view .arena .seat-panel { gap: 3px; }
-}
-
-@media (max-width: 350px) and (max-height: 600px) and (orientation: portrait) {
-  /* Fit up to 16 tiles across a full-width river beside crowded side seats. */
-  .is-live-table-view .arena-content:has(.seat-west .seat-melds > .mahjong-meld:nth-child(3)):has(.seat-east .seat-melds > .mahjong-meld:nth-child(3))
-    .discard-river[data-wide-rivers] .discard-lane:is([data-position='north'], [data-position='south']) {
-    container-type: inline-size;
-    --river-tile-width: min(var(--table-discard-size), calc((100cqi - 15px) / 16));
-  }
 }
 
 @media (orientation: landscape) and (pointer: coarse) {

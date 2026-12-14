@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, ref, shallowRef, toRef, watch } from 'vue'
 import MahjongTile from './MahjongTile.vue'
 import {
   COMPACT_HAND_COLUMNS, HAND_COLUMNS, HAND_ROWS, emptyHandLayout, insertHandTile, reconcileHandLayout, sortHandLayout, tileFace,
@@ -10,6 +10,7 @@ const props = defineProps({
   tiles: { type: Array, default: () => [] },
   drawnTile: { type: Object, default: null },
   handKey: { type: [String, Number], default: '' },
+  compact: Boolean,
   canDiscard: Boolean,
   exchangeActive: Boolean,
   exchangeEnabled: Boolean,
@@ -20,7 +21,7 @@ const props = defineProps({
 
 const emit = defineEmits(['select', 'discard', 'exchange-select'])
 const tileMatch = inject(TILE_MATCH_CONTEXT, null)
-const compact = computed(() => Boolean(tileMatch?.enabled.value))
+const compact = toRef(props, 'compact')
 const columns = computed(() => compact.value ? COMPACT_HAND_COLUMNS : HAND_COLUMNS)
 const rowCount = computed(() => compact.value && props.tiles.length <= columns.value ? 1 : HAND_ROWS)
 const firstCell = computed(() => compact.value ? 0 : HAND_COLUMNS * (HAND_ROWS - 1))
@@ -134,7 +135,7 @@ function clearTapSequence() {
 }
 
 function inspect(tile) {
-  if (compact.value) tileMatch.inspect(tile)
+  if (tileMatch?.enabled.value) tileMatch.inspect(tile)
 }
 
 function tileLabel(tile) {
@@ -265,7 +266,7 @@ function clickCell(event, index) {
       mouseClickId = entry.id
       if (event.detail === 2 && previousMouseId === entry.id) mouseDoubleId = entry.id
     }
-    const inspected = !compact.value || tileMatch.face.value === tileFace(entry.tile)
+    const inspected = !tileMatch?.enabled.value || tileMatch.face.value === tileFace(entry.tile)
     const next = entry.id === selectedId.value && inspected ? null : entry
     selectEntry(next)
     inspect(next?.tile ?? null)
