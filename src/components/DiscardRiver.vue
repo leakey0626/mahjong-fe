@@ -9,6 +9,7 @@ const props = defineProps({
   claim: { type: Object, default: null },
   wallRemaining: { type: Number, required: true },
   showLanes: { type: Boolean, default: true },
+  pendingDiscardSeat: { type: Number, default: -1 },
 })
 
 const directions = {
@@ -17,6 +18,9 @@ const directions = {
   east: { label: '下家', arrow: '→' },
   south: { label: '下方', arrow: '↓' },
 }
+const wideRivers = computed(() => props.showLanes && props.groups.filter(({ index, tiles }) => (
+  tiles.length + Number(index === props.pendingDiscardSeat) >= 16
+)).length >= 2)
 const ranks = '一二三四五六七八九'
 const latest = computed(() => {
   const discard = props.lastDiscard
@@ -42,7 +46,7 @@ function isLatest(group, tile, index) {
 </script>
 
 <template>
-  <section class="discard-river" role="region" aria-label="弃牌区">
+  <section class="discard-river" :data-wide-rivers="wideRivers ? '' : undefined" role="region" aria-label="弃牌区">
     <div class="discard-header">
       <div class="table-readout">
         <span>牌墙剩余</span>
@@ -55,7 +59,7 @@ function isLatest(group, tile, index) {
           <span class="discard-recent-caption" :title="latest.name + latest.action">
             <span class="discard-recent-owner">{{ latest.name }}</span><span>{{ latest.action }}</span>
           </span>
-          <MahjongTile :tile="latest.tile" size="mini" aria-hidden="true" />
+          <MahjongTile :tile="latest.tile" size="mini" decorative />
         </div>
         <p v-else class="discard-recent-note discard-recent-empty">
           {{ groups.some((group) => group.tiles.length) ? '弃牌区' : '尚未出牌' }}
@@ -77,6 +81,7 @@ function isLatest(group, tile, index) {
         </span>
         <div
           class="discard-tiles"
+          :data-next-discard="group.index === pendingDiscardSeat ? '' : undefined"
           :aria-label="`${directions[group.position].label}${group.name ? ` ${group.name}` : ''}的弃牌，共 ${group.tiles.length} 张`"
           role="group"
         >
@@ -189,6 +194,14 @@ function isLatest(group, tile, index) {
   min-height: var(--river-line-height);
   gap: 4px 2px;
   padding: var(--river-tile-padding);
+}
+
+.discard-tiles[data-next-discard]::after {
+  width: var(--tile-width);
+  aspect-ratio: .76;
+  flex: none;
+  visibility: hidden;
+  content: '';
 }
 
 .discard-latest-tile {

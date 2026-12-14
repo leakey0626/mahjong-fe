@@ -74,6 +74,7 @@ export function winSourceName(win, seats) {
 export function winLabel(win, seats) {
   if (win?.self_draw) return '自摸'
   const source = winSourceName(win, seats)
+  if (win?.rob_kong) return source ? `抢杠胡（${source}补杠）` : '抢杠胡'
   return source ? `${source}点炮` : '胡牌'
 }
 

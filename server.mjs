@@ -26,8 +26,10 @@ const contentTypes = new Map([
 ]);
 const maxRequestBytes = 64 * 1024;
 const maxConnections = 200;
-const maxInflightTotal = 120;
-const maxInflightPerIP = 12;
+const standardTraffic = { limit: 120, perIP: 12, total: 0, byIP: new Map() };
+const imageTraffic = { limit: 80, perIP: 48, total: 0, byIP: new Map() };
+const tileImagePath = /^\/mahjong\/assets\/[\w-]+-[\w-]{8}\.webp$/;
+const portraitImagePath = /^\/mahjong\/portraits\/(?:bots\/)?[\w-]+\.png$/;
 const socketIdleTimeoutMs = 30_000;
 const responseTimeoutMs = 120_000;
 const streamExtensions = new Set(['.mp3', '.m4a']);
@@ -61,23 +63,19 @@ function clientIP(request) {
   return request.socket.remoteAddress ?? '-';
 }
 
-const inflight = new Map();
-let inflightTotal = 0;
-
-function acquireSlot(ip) {
-  if (inflightTotal >= maxInflightTotal) return false;
-  const count = inflight.get(ip) ?? 0;
-  if (count >= maxInflightPerIP) return false;
-  inflight.set(ip, count + 1);
-  inflightTotal += 1;
+function acquireSlot(traffic, ip) {
+  const count = traffic.byIP.get(ip) ?? 0;
+  if (traffic.total >= traffic.limit || count >= traffic.perIP) return false;
+  traffic.byIP.set(ip, count + 1);
+  traffic.total += 1;
   return true;
 }
 
-function releaseSlot(ip) {
-  const count = inflight.get(ip) ?? 0;
-  if (count <= 1) inflight.delete(ip);
-  else inflight.set(ip, count - 1);
-  if (inflightTotal > 0) inflightTotal -= 1;
+function releaseSlot(traffic, ip) {
+  const count = traffic.byIP.get(ip);
+  if (count === 1) traffic.byIP.delete(ip);
+  else traffic.byIP.set(ip, count - 1);
+  traffic.total -= 1;
 }
 
 function logAccess(request, response, ip) {
@@ -98,10 +96,10 @@ function logAccess(request, response, ip) {
   response.once('close', write);
 }
 
-function track(request, response) {
+function track(request, response, traffic) {
   const ip = clientIP(request);
   logAccess(request, response, ip);
-  if (!acquireSlot(ip)) {
+  if (!acquireSlot(traffic, ip)) {
     response.setHeader('Connection', 'close');
     error(response, 429, 10002, '请求过于频繁，请稍后再试。');
     return false;
@@ -128,7 +126,7 @@ function track(request, response) {
   const release = () => {
     if (released) return;
     released = true;
-    releaseSlot(ip);
+    releaseSlot(traffic, ip);
     clearTimeout(deadline);
     clearInterval(watchdog);
   };
@@ -237,10 +235,13 @@ async function streamFile(request, response, file) {
 }
 
 async function handle(request, response) {
-  if (!track(request, response)) return;
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('X-Content-Type-Options', 'nosniff');
   const url = new URL(request.url, 'http://localhost');
+  const isRead = request.method === 'GET' || request.method === 'HEAD';
+  const isTileImage = isRead && tileImagePath.test(url.pathname);
+  const isPortraitImage = isRead && portraitImagePath.test(url.pathname);
+  if (!track(request, response, isTileImage || isPortraitImage ? imageTraffic : standardTraffic)) return;
   if (url.pathname === basePath) {
     response.writeHead(301, { Location: `${basePath}/${url.search}` });
     return response.end();
@@ -251,7 +252,7 @@ async function handle(request, response) {
   if (!url.pathname.startsWith(`${basePath}/`)) {
     return error(response, 404, 10004, '页面不存在。');
   }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  if (!isRead) {
     response.setHeader('Allow', 'GET, HEAD');
     return error(response, 405, 10001, '此页面不支持该请求方法。');
   }
@@ -278,6 +279,8 @@ async function handle(request, response) {
     }
     throw failure;
   }
+  if (isTileImage) response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  if (isPortraitImage) response.setHeader('Cache-Control', 'public, max-age=86400');
   response.writeHead(200, {
     'Content-Type': contentTypes.get(extname(file)) || 'application/octet-stream',
     'Content-Length': data.length,

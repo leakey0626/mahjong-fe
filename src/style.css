@@ -111,6 +111,7 @@ ul, ol { padding: 0; margin: 0; list-style: none; }
   gap: var(--table-gap);
   min-height: calc(100dvh - var(--table-header-height) - var(--table-gap) - var(--table-top-inset) - var(--table-bottom-inset));
 }
+.table-viewport, .table-controls { display: contents; }
 
 .table-topline, .panel-header, .profile-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .table-topline { min-width: 0; justify-content: center; padding-inline: 1px; }
@@ -313,8 +314,8 @@ input { width: 100%; min-width: 0; min-height: 38px; padding: 7px 9px; border: 1
 input::placeholder { color: #8a7d6b; }
 
 .profile-panel { align-content: start; }
-.profile-row { justify-content: flex-start; }
-.profile-row > div { min-width: 0; flex: 1; }
+.profile-row { min-width: 0; justify-content: flex-start; }
+.profile-copy { min-width: 0; flex: 1; }
 .profile-row strong, .profile-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-row small { margin-top: 3px; color: var(--muted); font-size: calc(12px + var(--table-font-increase, 0px)); }
 .profile-avatar-button { position: relative; flex: none; padding: 0; border: 0; border-radius: 6px; background: transparent; }
@@ -334,7 +335,7 @@ input::placeholder { color: #8a7d6b; }
   font-size: calc(11px + var(--table-font-increase, 0px));
   line-height: 13px;
 }
-.profile-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile-actions { display: flex; flex: none; gap: 6px; }
 .profile-actions .button { min-height: 32px; padding: 4px 8px; font-size: calc(12px + var(--table-font-increase, 0px)); }
 
 .activity-list, .history-list { display: grid; gap: 0; min-width: 0; }
@@ -567,6 +568,409 @@ input::placeholder { color: #8a7d6b; }
 @media (max-width: 570px) and (max-height: 650px) and (orientation: portrait) {
   .arena-content:has(.discard-river) { row-gap: 5px; }
   .south-zone:has(.hand-area) > .seat-south { justify-self: start; }
+}
+
+@media (max-width: 570px) and (orientation: portrait) {
+  .is-live-table-view { --table-gap: 4px; }
+  .is-live-table-view .app-header {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-height: 0;
+    gap: var(--table-gap);
+  }
+  .is-live-table-view .app-header:has(.header-bots) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .is-live-table-view .app-header :is(.table-topline, .table-tools, .header-actions) { display: contents; }
+  .is-live-table-view .app-header :is(.brand, .header-stage) { grid-area: 1 / 1 / 2 / -1; }
+  .is-live-table-view .app-header .brand { justify-self: start; }
+  .is-live-table-view .app-header .header-stage { justify-self: end; }
+  .is-live-table-view .app-header :is(.table-tools, .header-actions) > .button {
+    grid-row: 2;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 36px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .is-live-table-view .game-column-table { grid-template-rows: auto; min-height: 0; }
+  .is-live-table-view .table-viewport {
+    --portrait-hand-size: clamp(29px, min(10.2vw, 6dvh), 44px);
+    display: grid;
+    align-content: start;
+    min-width: 0;
+  }
+  .is-live-table-view .sidebar { gap: var(--table-gap); }
+  .is-live-table-view .sidebar > .panel { gap: 6px; padding: 9px; }
+
+  .is-live-table-view .arena {
+    --portrait-avatar-size: clamp(27px, 4.5dvh, 38px);
+    --table-avatar-size: var(--portrait-avatar-size);
+    --table-discard-size: clamp(16px, min(6vw, 3.4dvh), 25px);
+    --portrait-side-width: clamp(49px, min(16.8vw, 10dvh), 76px);
+    --portrait-meld-size: clamp(15px, min(5.6vw, 3dvh), 22px);
+    border-radius: 13px;
+    box-shadow: none;
+  }
+  .is-live-table-view .table-felt { inset: 4px; border-radius: 9px; }
+  .is-live-table-view .table-felt::after { inset: 2px; }
+  .is-live-table-view .arena-content {
+    grid-template:
+      'north north north' auto
+      'west center east' auto
+      'south south south' auto / var(--portrait-side-width) minmax(0, 1fr) var(--portrait-side-width);
+    align-items: start;
+    min-height: 0;
+    gap: 4px 3px;
+    padding: 8px 7px 9px;
+  }
+  .is-live-table-view .arena-content .table-center {
+    display: grid;
+    align-content: center;
+    align-self: stretch;
+    min-height: 0;
+    gap: 3px;
+  }
+  .is-live-table-view .arena-content:has(.discard-river) .table-center { align-content: start; }
+  .is-live-table-view .arena-content:has(.discard-lanes) .table-center { align-content: stretch; }
+  .is-live-table-view .south-zone { gap: 3px; }
+  .is-live-table-view .arena-content .discard-river {
+    display: grid;
+    grid-template:
+      'north north' auto
+      'west east' auto
+      'center center' minmax(min-content, 1fr)
+      'south south' auto / minmax(0, var(--west-river-share, 1fr)) minmax(0, var(--east-river-share, 1fr));
+    gap: 3px;
+    width: 100%;
+  }
+  .is-live-table-view .arena-content .discard-river:not(:has(.discard-lanes)) {
+    display: flex;
+    justify-content: center;
+  }
+  .is-live-table-view .discard-river:has([data-position='west'] .mahjong-tile:nth-child(13)):not(:has([data-position='east'] .mahjong-tile:nth-child(8))) {
+    --west-river-share: 2fr;
+  }
+  .is-live-table-view .discard-river:has([data-position='east'] .mahjong-tile:nth-child(13)):not(:has([data-position='west'] .mahjong-tile:nth-child(8))) {
+    --east-river-share: 2fr;
+  }
+  .is-live-table-view .discard-header { align-self: center; justify-content: center; flex-wrap: wrap; }
+  .is-live-table-view .discard-header .table-readout { padding: 2px 5px; }
+  .is-live-table-view .discard-recent { min-height: 0; }
+  .is-live-table-view .discard-recent-note {
+    min-height: 0;
+    padding: 2px 4px;
+    gap: 3px;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .is-live-table-view .discard-recent-owner { overflow: visible; overflow-wrap: anywhere; }
+  .is-live-table-view .discard-recent-note .mahjong-tile { display: none; }
+  .is-live-table-view .discard-lanes { display: contents; }
+  .is-live-table-view .arena .discard-lane {
+    --river-tile-padding: 0px;
+    display: block;
+    justify-self: stretch;
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .is-live-table-view .discard-lane:is([data-position='west'], [data-position='east']) { align-self: start; }
+  .is-live-table-view .discard-owner { display: none; }
+  .is-live-table-view .discard-tiles {
+    justify-content: center;
+    align-items: flex-start;
+    gap: 2px 1px;
+  }
+  .is-live-table-view .discard-lane[data-position='west'] .discard-tiles { justify-content: start; }
+  .is-live-table-view .discard-lane[data-position='east'] .discard-tiles { justify-content: end; }
+
+  .is-live-table-view .arena .seat-panel { gap: 2px; }
+  .is-live-table-view .arena-content:has(.discard-river) .arena-table > .seat-panel {
+    --table-avatar-size: var(--portrait-avatar-size);
+  }
+  .is-live-table-view .arena .seat-panel .seat-plate {
+    min-width: 0;
+    min-height: 28px;
+    padding: 2px 4px;
+    gap: 3px;
+  }
+  .is-live-table-view .arena .seat-panel .seat-details { gap: 2px; }
+  .is-live-table-view .arena .seat-panel .seat-name {
+    max-width: none;
+    overflow: visible;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .is-live-table-view .arena .seat-hand-display { width: auto; }
+  .is-live-table-view .arena .seat-tile-stack { display: none; }
+  .is-live-table-view .arena .seat-hand-count { line-height: 1.15; }
+  .is-live-table-view .arena .seat-win { align-items: center; }
+  .is-live-table-view .arena .seat-win-label {
+    flex-wrap: wrap;
+    padding: 2px 3px;
+    white-space: normal;
+  }
+  .is-live-table-view .arena .seat-win-source { overflow: visible; overflow-wrap: anywhere; }
+  .is-live-table-view .arena .seat-win-tile { --tile-width: var(--table-discard-size); }
+  .is-live-table-view .arena :is(.seat-north, .seat-south):not(.is-finished) { flex-flow: row wrap; }
+  .is-live-table-view .arena :is(.seat-north, .seat-south):not(.is-finished) .seat-plate { width: auto; }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .seat-plate {
+    flex-direction: column;
+    width: 100%;
+    text-align: center;
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .seat-win { flex-direction: column; }
+  .is-live-table-view .arena .seat-panel .seat-melds { --meld-tile-size: var(--portrait-meld-size); gap: 2px; }
+  .is-live-table-view .arena :is(.seat-north, .seat-south):not(.is-finished) .seat-melds:has(> .mahjong-meld:nth-child(5)) {
+    display: grid;
+    flex-basis: 100%;
+    grid-template-columns: repeat(3, max-content);
+    justify-content: center;
+    gap: 4px 6px;
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .seat-melds {
+    flex-direction: column;
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .mahjong-meld {
+    --tile-width: min(var(--portrait-meld-size), calc((var(--portrait-side-width) - 12px) / (1 + 1 / .76)));
+    grid-template-columns: auto 9px;
+    align-items: center;
+    gap: 1px;
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .meld-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .meld-label {
+    writing-mode: vertical-rl;
+    padding: 1px 0;
+    font-size: 9px;
+    line-height: 1;
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .mahjong-meld[data-kind='1'] {
+    --tile-width: min(var(--portrait-meld-size), calc((var(--portrait-side-width) - 12px) / 3));
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) [data-kind='1'] .meld-tiles {
+    grid-template-columns: repeat(3, max-content);
+  }
+
+  .is-live-table-view .arena .meld-tiles-added {
+    --meld-stack-gap: 2px;
+    padding-top: 0;
+  }
+  .is-live-table-view .arena .meld-tiles-added .meld-sideways {
+    height: calc(2 * var(--tile-width) + var(--meld-stack-gap));
+  }
+  .is-live-table-view .arena .meld-tiles-added .meld-added-tile {
+    bottom: calc(var(--tile-width) + var(--meld-stack-gap));
+  }
+  /* At a narrow side seat the two sideways tiles share a column beside the upright pair. */
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .meld-tiles-added > .meld-sideways {
+    grid-area: 1 / 1 / span 2;
+    align-self: center;
+  }
+  .is-live-table-view .arena :is(.seat-west, .seat-east):not(.is-finished) .meld-tiles-added > .meld-sideways:last-child {
+    grid-column: 2;
+  }
+
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) {
+    grid-template:
+      'north north' auto
+      'north-river north-river' auto
+      'west east' auto
+      'west-river east-river' auto
+      'center center' auto
+      'south-river south-river' auto
+      'south south' auto / minmax(72px, var(--wide-west, 1fr)) minmax(72px, var(--wide-east, 1fr));
+  }
+  /* Keep room for seats with many melds even when their own river is short. */
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers] [data-position='west'] .mahjong-tile:nth-child(13)):not(:has(
+    [data-position='east'] .mahjong-tile:nth-child(8), .seat-east .seat-melds > .mahjong-meld:nth-child(3)
+  )) {
+    --wide-west: 3fr;
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers] [data-position='east'] .mahjong-tile:nth-child(13)):not(:has(
+    [data-position='west'] .mahjong-tile:nth-child(8), .seat-west .seat-melds > .mahjong-meld:nth-child(3)
+  )) {
+    --wide-east: 3fr;
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.table-center, .discard-river) { display: contents; }
+  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='north'] { grid-area: north-river; }
+  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='west'] { grid-area: west-river; }
+  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='east'] { grid-area: east-river; }
+  .is-live-table-view .discard-river[data-wide-rivers] .discard-lane[data-position='south'] { grid-area: south-river; }
+
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.seat-west, .seat-east),
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.seat-west, .seat-east) .seat-melds {
+    flex-flow: row wrap;
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-west { justify-content: start; }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-east { justify-content: end; }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) :is(.seat-west, .seat-east) .seat-plate {
+    flex-direction: row;
+    width: auto;
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .mahjong-meld {
+    --tile-width: var(--portrait-meld-size);
+    grid-template-columns: auto;
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tile-slot {
+    display: contents;
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) :is(.meld-tile, .meld-added-tile) {
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+  .is-live-table-view .arena-content:has(.discard-river[data-wide-rivers]) .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-label {
+    padding: 1px 2px;
+    writing-mode: horizontal-tb;
+  }
+
+  .is-live-table-view .table-viewport .result-arena .arena-content {
+    --table-reveal-size: clamp(14px, min(4.8vw, 2.8dvh), 22px);
+    --table-reveal-gap: 1px;
+    grid-template-areas: 'center center' 'north west' 'east south';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(3, auto);
+    gap: 6px;
+  }
+  .is-live-table-view .table-viewport .result-arena .result-heading { padding: 4px 8px; }
+  .is-live-table-view .result-arena .result-heading h3 { font-size: 17px; }
+  .is-live-table-view .result-arena .south-zone { align-self: start; }
+  .is-live-table-view .result-arena .seat-panel .seat-melds { --meld-tile-size: var(--table-reveal-size); }
+  .is-live-table-view .result-arena .seat-result { gap: 2px; }
+  .is-live-table-view .result-arena .seat-result-names { min-width: 0; gap: 2px; }
+  .is-live-table-view .result-arena .seat-result-names > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .is-live-table-view .table-controls {
+    --hand-text: #4c3927;
+    display: grid;
+    align-content: start;
+    min-width: 0;
+    padding: 2px 5px 3px;
+    border: 1px solid #d3bd99;
+    border-radius: 0 0 11px 11px;
+    background: linear-gradient(145deg, #fcf5e6, #f1e5d0);
+  }
+  .is-live-table-view .table-controls .action-dock {
+    display: grid;
+    min-height: 0;
+    padding: 2px 1px 3px;
+    gap: 3px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .is-live-table-view .portrait-dock-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    min-height: 27px;
+    gap: 4px;
+    overflow-wrap: anywhere;
+  }
+  .is-live-table-view .action-dock .dock-actions {
+    display: flex;
+    justify-content: flex-start;
+    margin: 0;
+    gap: 3px;
+  }
+  .is-live-table-view .action-dock .dock-actions:empty { display: none; }
+  .is-live-table-view .action-dock .dock-actions .button {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 5px;
+    gap: 3px;
+  }
+
+  .is-live-table-view .table-controls .hand-area { display: block; width: 100%; }
+  .is-live-table-view .table-controls .hand-matrix {
+    --hand-column-gap: 2px;
+    --hand-row-gap: 2px;
+    --hand-tile-cap: 50px;
+    --hand-row-size: max(44px, calc(var(--portrait-hand-size) / .76));
+    display: grid;
+    grid-template: 'hand-tiles hand-heading' auto / minmax(0, 1fr) auto;
+    gap: 3px;
+    align-items: start;
+  }
+  .is-live-table-view .table-controls .hand-heading { grid-area: hand-heading; margin: 0; }
+  .is-live-table-view .table-controls .hand-tool {
+    min-height: 44px;
+    padding-inline: 5px;
+    color: #4c3927;
+    border-color: #d3bd99;
+    background: var(--panel);
+  }
+  .is-live-table-view .table-controls .hand-viewport { grid-area: hand-tiles; margin-inline: 0; }
+  .is-live-table-view .table-controls .hand-cell {
+    aspect-ratio: auto;
+    min-height: var(--hand-row-size);
+  }
+  .is-live-table-view .table-controls .hand-face { width: min(100%, var(--portrait-hand-size)); }
+  .is-live-table-view .table-controls .exchange-received { margin-block: 0 3px; padding-block: 1px; }
+  .is-live-table-view .table-controls .spectator-tiles {
+    --tile-width: var(--portrait-hand-size);
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, var(--portrait-hand-size)));
+    gap: 2px;
+    overflow: visible;
+    padding: 2px 0;
+  }
+  .is-live-table-view .table-controls .spectator-hand { color: var(--hand-text); }
+}
+
+@media (max-width: 570px) and (max-height: 699px) and (orientation: portrait) {
+  .is-live-table-view .result-arena .seat-panel.is-won { flex-flow: row wrap; }
+  .is-live-table-view .result-arena .seat-panel.is-won :is(.seat-hand-display, .seat-melds, .seat-result) { flex-basis: 100%; }
+  .is-live-table-view .result-arena .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+  }
+  .is-live-table-view .result-arena .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-tile-slot {
+    display: contents;
+  }
+  .is-live-table-view .result-arena .seat-melds:has(> .mahjong-meld:nth-child(3)) :is(.meld-tile, .meld-added-tile) {
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+  .is-live-table-view .result-arena .seat-melds:has(> .mahjong-meld:nth-child(3)) .meld-label { gap: 0; padding-inline: 1px; }
+}
+
+@media (max-width: 570px) and (min-height: 700px) and (orientation: portrait) {
+  .is-live-table-view .arena {
+    --table-discard-size: clamp(21px, 6.7vw, 29px);
+    --portrait-meld-size: clamp(19px, 5.9vw, 25px);
+  }
+  .is-live-table-view .arena-content { gap: 6px 4px; padding: 10px 8px 11px; }
+  .is-live-table-view .arena-content .discard-river { row-gap: 5px; }
+  .is-live-table-view .discard-header .table-readout,
+  .is-live-table-view .discard-recent-note { font-size: 12px; }
+  .is-live-table-view .discard-header .table-readout strong { font-size: 17px; }
+  .is-live-table-view .arena .seat-panel { gap: 3px; }
+}
+
+@media (max-width: 350px) and (max-height: 600px) and (orientation: portrait) {
+  /* Fit up to 16 tiles across a full-width river beside crowded side seats. */
+  .is-live-table-view .arena-content:has(.seat-west .seat-melds > .mahjong-meld:nth-child(3)):has(.seat-east .seat-melds > .mahjong-meld:nth-child(3))
+    .discard-river[data-wide-rivers] .discard-lane:is([data-position='north'], [data-position='south']) {
+    container-type: inline-size;
+    --river-tile-width: min(var(--table-discard-size), calc((100cqi - 15px) / 16));
+  }
 }
 
 @media (orientation: landscape) and (pointer: coarse) {

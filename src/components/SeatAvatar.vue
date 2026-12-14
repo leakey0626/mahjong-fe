@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onUnmounted, ref } from 'vue'
+import ResilientImage from './ResilientImage.vue'
 
 const props = defineProps({
   src: { type: String, required: true },
@@ -20,6 +21,7 @@ const ariaLabel = computed(() => {
   return props.viewSwitch ? `从${props.label}的视角观战` : `${props.label}的头像选项`
 })
 const title = computed(() => props.removable ? `长按请走 ${props.label}` : props.label)
+const initial = computed(() => Array.from(props.label.trim())[0] || '人')
 let pointer
 let held = false
 let pressTimer
@@ -87,7 +89,11 @@ onUnmounted(() => {
       class="seat-portrait"
       :class="{ 'seat-portrait-action': interactive }"
       @click="interactive && open($event)"
-    ><img :src="src" alt="" draggable="false"></component>
+    >
+      <ResilientImage :src="src" alt="" draggable="false">
+        <span class="seat-portrait-fallback" aria-hidden="true">{{ initial }}</span>
+      </ResilientImage>
+    </component>
     <span v-if="showName" class="seat-avatar-name" aria-hidden="true">{{ label }}</span>
   </span>
 </template>
@@ -105,7 +111,14 @@ onUnmounted(() => {
   overflow: hidden;
   background: #f1ddbb;
 }
-.seat-portrait img { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
+.seat-portrait :deep(img) { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
+.seat-portrait-fallback {
+  color: #463626;
+  font-size: calc(var(--table-avatar-size, 34px) * .46);
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
 .seat-portrait-action { cursor: pointer; touch-action: manipulation; }
 .seat-portrait-action:hover, .seat-portrait-action[aria-expanded='true'] { border-color: #2c624c; box-shadow: 0 0 0 1px #2c624c; }
 .seat-portrait-action[aria-pressed='true'] { border-color: #2c624c; box-shadow: 0 0 0 2px #2c624c; }

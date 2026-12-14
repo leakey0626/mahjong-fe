@@ -1,23 +1,40 @@
 export const HAND_COLUMNS = 14
+export const COMPACT_HAND_COLUMNS = 7
 export const HAND_ROWS = 2
-const CELL_COUNT = HAND_COLUMNS * HAND_ROWS
-const BOTTOM_ROW_START = CELL_COUNT - HAND_COLUMNS
+const BOTTOM_ROW_START = HAND_COLUMNS * (HAND_ROWS - 1)
 
-export function emptyHandLayout() {
-  return Array(CELL_COUNT).fill(null)
+export function emptyHandLayout(columns = HAND_COLUMNS) {
+  return Array(columns * HAND_ROWS).fill(null)
 }
 
-export function insertHandTile(cells, source, destination) {
+function packHandLayout(entries, columns) {
+  const nextCells = emptyHandLayout(columns)
+  const start = columns === HAND_COLUMNS ? BOTTOM_ROW_START : 0
+  entries.forEach((entry, index) => {
+    if (start + index < nextCells.length) nextCells[start + index] = entry
+  })
+  return nextCells
+}
+
+export function insertHandTile(cells, source, destination, columns = HAND_COLUMNS) {
   if (!Number.isInteger(source) || !Number.isInteger(destination) || source === destination) return cells
 
-  const limit = Math.min(cells.length, CELL_COUNT)
+  const limit = Math.min(cells.length, columns * HAND_ROWS)
   if (source < 0 || source >= limit || destination < 0 || destination >= limit || !cells[source]) return cells
+
+  if (columns === COMPACT_HAND_COLUMNS) {
+    const entries = cells.filter(Boolean)
+    const index = Math.min(destination, entries.length - 1)
+    if (index === source) return cells
+    entries.splice(index, 0, entries.splice(source, 1)[0])
+    return packHandLayout(entries, columns)
+  }
 
   let opening = destination
   if (cells[destination]) {
-    const rowStart = Math.floor(destination / HAND_COLUMNS) * HAND_COLUMNS
-    const rowEnd = Math.min(rowStart + HAND_COLUMNS, limit)
-    for (let distance = 1; distance < HAND_COLUMNS; distance += 1) {
+    const rowStart = Math.floor(destination / columns) * columns
+    const rowEnd = Math.min(rowStart + columns, limit)
+    for (let distance = 1; distance < columns; distance += 1) {
       const right = destination + distance
       const left = destination - distance
       if (right < rowEnd && (right === source || !cells[right])) {
@@ -73,8 +90,8 @@ function groupByFace(cells) {
   return groups
 }
 
-function firstOpenCell(cells) {
-  for (let index = BOTTOM_ROW_START; index < cells.length; index += 1) {
+function firstOpenCell(cells, columns) {
+  for (let index = columns === HAND_COLUMNS ? BOTTOM_ROW_START : 0; index < cells.length; index += 1) {
     if (!cells[index]) return index
   }
   return cells.indexOf(null)
@@ -82,7 +99,7 @@ function firstOpenCell(cells) {
 
 // Snapshots contain face counts. Give each visible copy its own local identity so
 // repeated snapshots and other players' turns leave manually grouped tiles in place.
-export function reconcileHandLayout(cells, tiles, drawnTile, previousDrawnId, selectedIds, createId) {
+export function reconcileHandLayout(cells, tiles, drawnTile, previousDrawnId, selectedIds, createId, columns = HAND_COLUMNS) {
   const inventory = readInventory(tiles)
   const drawnFace = tileFace(drawnTile)
   const removedIds = new Set()
@@ -111,7 +128,10 @@ export function reconcileHandLayout(cells, tiles, drawnTile, previousDrawnId, se
     if (group) group.count = Math.max(0, count - entries.length)
   }
 
-  const nextCells = cells.map((entry) => removedIds.has(entry?.id) ? null : entry)
+  const retained = cells.map((entry) => removedIds.has(entry?.id) ? null : entry)
+  const nextCells = retained.length === columns * HAND_ROWS
+    ? retained
+    : packHandLayout(retained.filter(Boolean), columns)
   const additions = []
 
   for (const { tile, count } of inventory.values()) {
@@ -122,11 +142,12 @@ export function reconcileHandLayout(cells, tiles, drawnTile, previousDrawnId, se
 
   const newDrawn = drawnFace && additions.find((entry) => tileFace(entry.tile) === drawnFace)
 
-  if (newDrawn) nextCells[nextCells.lastIndexOf(null)] = newDrawn
+  const drawnIndex = nextCells.lastIndexOf(null)
+  if (newDrawn && drawnIndex >= 0) nextCells[drawnIndex] = newDrawn
 
   for (const entry of additions) {
     if (entry === newDrawn) continue
-    const index = firstOpenCell(nextCells)
+    const index = firstOpenCell(nextCells, columns)
     if (index >= 0) nextCells[index] = entry
   }
 
@@ -136,16 +157,12 @@ export function reconcileHandLayout(cells, tiles, drawnTile, previousDrawnId, se
     drawnId = newDrawn?.id ?? matches.find((entry) => entry.id === previousDrawnId)?.id ?? matches.at(-1)?.id ?? null
   }
 
-  return { cells: nextCells, drawnId }
+  return { cells: columns === COMPACT_HAND_COLUMNS ? packHandLayout(nextCells.filter(Boolean), columns) : nextCells, drawnId }
 }
 
-export function sortHandLayout(cells) {
+export function sortHandLayout(cells, columns = HAND_COLUMNS) {
   const entries = cells.filter(Boolean).sort((left, right) => (
     left.tile.suit - right.tile.suit || left.tile.rank - right.tile.rank
   ))
-  const nextCells = emptyHandLayout()
-  entries.forEach((entry, index) => {
-    nextCells[BOTTOM_ROW_START + index] = entry
-  })
-  return nextCells
+  return packHandLayout(entries, columns)
 }

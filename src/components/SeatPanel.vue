@@ -56,7 +56,14 @@ const waitingTiles = computed(() => props.settlement?.tings ?? [])
 const seatScore = computed(() => props.score ?? props.seat?.session_delta ?? props.seat?.SessionDelta ?? 0)
 const scoreText = computed(() => seatScore.value > 0 ? `+${seatScore.value}` : String(seatScore.value))
 const portrait = computed(() => portraitUrl(props.seat?.avatar || props.seat?.Avatar || props.player?.avatar, userId.value))
-const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSource ? '点炮' : '胡牌')
+const winLabel = computed(() => {
+  if (props.win?.self_draw) return '自摸'
+  if (props.win?.rob_kong) return '抢杠胡'
+  return props.winSource ? '点炮' : '胡牌'
+})
+const winLabelTitle = computed(() => props.win?.rob_kong && props.winSource
+  ? `${winLabel.value}（${props.winSource}补杠）`
+  : `${props.winSource}${winLabel.value}`)
 </script>
 
 <template>
@@ -104,8 +111,8 @@ const winLabel = computed(() => props.win?.self_draw ? '自摸' : props.winSourc
       <span class="seat-empty-mark" aria-hidden="true">{{ positions[position]?.slice(0, 1) }}</span><span>空位</span>
     </div>
     <div v-if="seated && won" class="seat-win">
-      <span class="seat-win-label" :title="`${winSource}${winLabel}`">
-        <span v-if="winSource" class="seat-win-source">{{ winSource }}</span>{{ winLabel }}
+      <span class="seat-win-label" :title="winLabelTitle">
+        <span v-if="winSource && !win?.rob_kong" class="seat-win-source">{{ winSource }}</span>{{ winLabel }}
       </span>
       <div v-if="!ended && win?.tile" class="seat-win-tile" role="group" aria-label="胡牌">
         <MahjongTile :tile="win.tile" size="mini" />

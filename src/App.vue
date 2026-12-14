@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import ActionDock from './components/ActionDock.vue'
 import DiscardRiver from './components/DiscardRiver.vue'
 import HandMatrix from './components/HandMatrix.vue'
@@ -13,6 +13,8 @@ import SeatInteractions from './components/SeatInteractions.vue'
 import SettlementDetails from './components/SettlementDetails.vue'
 import TableDice from './components/TableDice.vue'
 import ThinkingIndicator from './components/ThinkingIndicator.vue'
+import { tileFace } from './domain/hand-layout.js'
+import { TILE_MATCH_CONTEXT } from './domain/tile-match.js'
 import {
   CLAIM_LABELS, COMMAND, DICE_STAGE, EXCHANGE_DIRECTIONS, HINT_TASK, PHASE, PHASE_LABELS, REASONS, SUITS,
   hasActiveHand, playerName, portraitIndex, portraitNames, portraitUrl, signed, tileName, winSourceName,
@@ -29,6 +31,9 @@ const nickname = ref('')
 const password = ref('')
 const inviteCode = ref('')
 const selectedTile = ref(null)
+const matchingFace = ref('')
+const portraitQuery = window.matchMedia('(max-width: 570px) and (orientation: portrait)')
+const isPortrait = ref(portraitQuery.matches)
 const exchangeTiles = ref([])
 const hintEnabled = ref(true)
 const holdingDice = ref(false)
@@ -98,6 +103,15 @@ const readyCount = computed(() => seats.value.filter((seat) => seat.status === 1
 const showReadyCount = computed(() => phase.value === PHASE.ENDED || occupied.value === 4)
 const showResult = computed(() => phase.value === PHASE.ENDED && !diceActive.value && (ended.value || !mySeatView.value?.ready))
 const showHand = computed(() => Boolean(hand.value && !diceActive.value && (phase.value !== PHASE.ENDED || showResult.value)))
+const portraitTable = computed(() => Boolean(isPortrait.value && tableId.value
+  && (activeHand.value || showResult.value || (!seated.value && !ended.value))))
+const showPortraitHand = computed(() => portraitTable.value && showHand.value && !showResult.value
+  && (seated.value || Boolean(spectatorPlayer.value)))
+provide(TILE_MATCH_CONTEXT, {
+  enabled: portraitTable,
+  face: matchingFace,
+  inspect: (tile) => { matchingFace.value = tileFace(tile) },
+})
 const showReadiness = computed(() => Boolean(tableId.value && !activeHand.value && !ended.value))
 const canReady = computed(() => showReadiness.value && seated.value && !pendingLeave.value && !mySeatView.value?.ready)
 const canManageBots = computed(() => Boolean(
@@ -118,10 +132,12 @@ const canRoll = computed(() => Boolean(
 ))
 const canExchange = computed(() => Boolean(exchanging.value && seated.value && !pendingLeave.value && !myPlayer.value?.has_exchanged))
 const canDingque = computed(() => !ended.value && seated.value && !pendingLeave.value && phase.value === PHASE.DINGQUE && !myPlayer.value?.has_dingque)
-const myTurn = computed(() => !ended.value && seated.value && !pendingLeave.value && phase.value === PHASE.PLAYING && hand.value.acting_seat === mySeat.value)
+const myTurn = computed(() => !ended.value && !closing.value && seated.value && !pendingLeave.value
+  && phase.value === PHASE.PLAYING && hand.value.acting_seat === mySeat.value)
 const claim = computed(() => hand.value?.claim_window)
-const canRespond = computed(() => Boolean(!ended.value && seated.value && !pendingLeave.value && claim.value?.options?.length && !claim.value.responded))
-const showThinking = computed(() => phase.value === PHASE.CLAIMING && !ended.value && !canRespond.value)
+const canRespond = computed(() => Boolean(!ended.value && !closing.value && seated.value && !pendingLeave.value
+  && claim.value?.options?.length && !claim.value.responded))
+const showThinking = computed(() => phase.value === PHASE.CLAIMING && !ended.value && !closing.value && !canRespond.value)
 const turnOptionsDeadline = computed(() => myTurn.value ? hand.value.turn_options_deadline || 0 : 0)
 const turnOptionsRemaining = computed(() => secondsUntil(turnOptionsDeadline.value))
 const turnOptions = computed(() => {
@@ -310,6 +326,15 @@ const dock = computed(() => {
     text: readiness,
   }
 })
+
+const dockNotice = computed(() => {
+  if (!session.value) return ''
+  if (notice.value || !portraitTable.value || connection.value === 'online') return notice.value
+  return connection.value === 'retrying' ? '连接中断，正在重试' : '正在连接'
+})
+const compactDockText = computed(() => (
+  (diceActive.value && !canRoll.value) || exchanging.value || pendingLeave.value ? dock.value.text : ''
+))
 
 function seatActive(seat) {
   return phase.value === PHASE.PLAYING && hand.value.acting_seat === seat.seat_index
@@ -577,27 +602,35 @@ watch(session, (current, previous) => {
   }
 })
 watch(() => hand.value?.hand_id, () => { selectedTile.value = null })
-watch(tableId, () => {
+watch([tableId, () => hand.value?.hand_id, ownPosition, portraitTable], () => { matchingFace.value = '' })
+watch(tableId, (current) => {
   hintEnabled.value = true
   if (['bots', 'removeBot', 'close', 'leave', 'settlement'].includes(modal.value)) closeModal()
-})
+  if (current && isPortrait.value) window.scrollTo(0, 0)
+}, { flush: 'post' })
 watch(canRoll, (allowed) => { if (!allowed) holdingDice.value = false })
 
+function syncPortrait() {
+  isPortrait.value = portraitQuery.matches
+}
+
 onMounted(() => {
+  portraitQuery.addEventListener('change', syncPortrait)
   clockTimer = setInterval(() => { now.value = Math.floor(Date.now() / 1000) }, 200)
 })
 onUnmounted(() => {
+  portraitQuery.removeEventListener('change', syncPortrait)
   clearInterval(clockTimer)
   botsController?.abort()
 })
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'is-table-view': tableId }" @pointerdown.once="unlockSound" @keydown.once="unlockSound">
+  <div class="app-shell" :class="{ 'is-table-view': tableId, 'is-live-table-view': portraitTable }" @pointerdown.once="unlockSound" @keydown.once="unlockSound">
     <header class="app-header">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <MahjongTile :tile="{ suit: 3, rank: 1 }" size="mini" />
+          <MahjongTile :tile="{ suit: 3, rank: 1 }" size="mini" decorative />
         </div>
         <div class="brand-copy">
           <h1>四川麻将</h1>
@@ -605,10 +638,10 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-if="tableId" class="table-topline">
-        <h2>{{ tableId }} 号房</h2>
+        <h2 v-if="!portraitTable">{{ tableId }} 号房</h2>
         <div class="table-tools">
-          <ThinkingIndicator v-if="showThinking" />
-          <span v-else class="stage-pill" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
+          <ThinkingIndicator v-if="showThinking" class="header-stage" />
+          <span v-else-if="!portraitTable || stageLabel !== PHASE_LABELS[PHASE.PLAYING]" class="stage-pill header-stage" :class="{ 'stage-active': activeHand }">{{ stageLabel }}</span>
           <button
             v-if="seated && !ended" type="button" class="button quiet" aria-label="打法提示"
             :aria-pressed="hintEnabled" @click="hintEnabled = !hintEnabled"
@@ -619,12 +652,12 @@ onUnmounted(() => {
             </svg>
             提示{{ hintEnabled ? '开' : '关' }}
           </button>
-          <button v-if="canManageBots" type="button" class="button quiet" :disabled="!enabled" @click="openModal('bots')">机器人</button>
-          <button v-if="!seated && !ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
+          <button v-if="canManageBots" type="button" class="button quiet header-bots" :disabled="!enabled" @click="openModal('bots')">机器人</button>
+          <button v-if="(!seated && !ended) || (portraitTable && ended)" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
         </div>
       </div>
       <div class="header-actions">
-        <LandscapeMode v-if="tableId" />
+        <LandscapeMode v-if="tableId" :hide-control="portraitTable" />
         <button type="button" class="button quiet" aria-haspopup="dialog" @click="openModal('sound')">
           <svg class="button-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 9v6h4l5 4V5L8 9H4Z" />
@@ -639,194 +672,205 @@ onUnmounted(() => {
 
     <main class="app-layout" :class="{ 'app-layout-auth': !session }">
       <section v-if="tableId" class="game-column game-column-table" aria-label="麻将牌桌">
-        <div class="arena" :class="{ 'result-arena': showResult }">
-          <div class="table-rail" aria-hidden="true"><div class="table-felt"></div></div>
-          <SeatInteractions
-            ref="seatInteractions" :view="view" :seats="seats" :user-id="session?.userId"
-            :can-send="seated && !pendingLeave && !ended && enabled" :can-kick="canKickBots"
-            :sound="sound" :play-interaction="playInteraction"
-            @send="sendInteraction" @remove-bot="openBotRemoval"
-          />
-          <div class="arena-content">
-            <div class="arena-table">
-              <SeatPanel
-                v-for="{ position, seat, player, win, winRank, winSource, settlement } in opponentPositions"
-                :key="position"
-                :class="`seat-${position}`"
-                :seat="seat" :player="player" :position="position"
-                :ended="showResult" :win="win" :win-rank="winRank" :win-source="winSource" :settlement="settlement"
-                :latest-action="seatActions[seat.seat_index]"
-                :exchange-target="exchangeTargetSeat === seat.seat_index"
-                :active="seatActive(seat)"
-                :dealer="diceActive && seat.seat_index === prehand.dealer_seat"
-                :ready="showReadiness && !showResult ? seat.ready : null"
-                :score="playerScore(seat)"
-                :can-remove-bot="canRemoveBot(seat)" :bot-action-disabled="!enabled"
-                :bot-leaving="occupiedBots.get(seat.user_id)?.pending_leave"
-              >
-                <template #portrait="{ src, nickname }">
-                  <SeatAvatar
-                    :src="src" :user-id="seat.user_id" :seat-index="seat.seat_index" :label="nickname"
-                    :interactive="interactiveAvatar(seat)" :view-switch="!seated" :removable="canRemoveBot(seat)"
-                    @open="openSeatAvatar(seat, $event)" @longpress="openBotRemovalBubble(seat, $event)"
-                  />
-                </template>
-              </SeatPanel>
+        <div class="table-viewport">
+          <div class="arena" :class="{ 'result-arena': showResult }">
+            <div class="table-rail" aria-hidden="true"><div class="table-felt"></div></div>
+            <SeatInteractions
+              ref="seatInteractions" :view="view" :seats="seats" :user-id="session?.userId"
+              :can-send="seated && !pendingLeave && !ended && enabled" :can-kick="canKickBots"
+              :sound="sound" :play-interaction="playInteraction"
+              @send="sendInteraction" @remove-bot="openBotRemoval"
+            />
+            <div class="arena-content">
+              <div class="arena-table">
+                <SeatPanel
+                  v-for="{ position, seat, player, win, winRank, winSource, settlement } in opponentPositions"
+                  :key="position"
+                  :class="`seat-${position}`"
+                  :seat="seat" :player="player" :position="position"
+                  :ended="showResult" :win="win" :win-rank="winRank" :win-source="winSource" :settlement="settlement"
+                  :latest-action="seatActions[seat.seat_index]"
+                  :exchange-target="exchangeTargetSeat === seat.seat_index"
+                  :active="seatActive(seat)"
+                  :dealer="diceActive && seat.seat_index === prehand.dealer_seat"
+                  :ready="showReadiness && !showResult ? seat.ready : null"
+                  :score="playerScore(seat)"
+                  :can-remove-bot="canRemoveBot(seat)" :bot-action-disabled="!enabled"
+                  :bot-leaving="occupiedBots.get(seat.user_id)?.pending_leave"
+                >
+                  <template #portrait="{ src, nickname }">
+                    <SeatAvatar
+                      :src="src" :user-id="seat.user_id" :seat-index="seat.seat_index" :label="nickname"
+                      :interactive="interactiveAvatar(seat)" :view-switch="!seated" :removable="canRemoveBot(seat)"
+                      @open="openSeatAvatar(seat, $event)" @longpress="openBotRemovalBubble(seat, $event)"
+                    />
+                  </template>
+                </SeatPanel>
 
-              <div class="table-center">
-                <section v-if="showResult" class="result-heading" aria-label="本手亮牌">
-                  <h3>全桌亮牌</h3>
-                  <p>{{ REASONS[hand.settlement?.reason] || '本手结束' }}</p>
-                </section>
-                <div v-else-if="diceActive || exchanging" class="dice-tray">
-                  <TableDice
-                    :dice="diceRoll?.dice" :rolling="diceRolling"
-                    :label="diceLabel"
-                  />
-                  <ul v-if="diceActive && diceScoreboard.length" class="dice-scores" aria-label="定庄点数">
-                    <li
-                      v-for="score in diceScoreboard" :key="score.seat_index"
-                      :class="{ 'dice-score-dealer': score.seat_index === prehand.dealer_seat }"
-                    >
-                      <span>{{ names[score.seat_index] }}</span>
-                      <strong>{{ score.total }}</strong>
-                    </li>
-                  </ul>
-                </div>
-                <DiscardRiver
-                  v-else-if="showHand"
-                  :key="hand.hand_id"
-                  :groups="discardGroups" :last-discard="hand.last_discard" :claim="canRespond || !seated ? claim : null"
-                  :wall-remaining="hand.wall_remaining"
-                  :show-lanes="phase !== PHASE.DINGQUE"
-                />
-                <div v-else class="table-readout">
-                  <strong>{{ showReadyCount ? readyCount : occupied }} / 4</strong>
-                  <span>{{ showReadyCount ? '已准备' : '已入座' }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="south-zone">
-              <SeatPanel
-                class="seat-south" :seat="south.seat" :player="south.player" position="south"
-                :self="isOwnSeat(south.seat)" :viewing="spectatorSeat === south.seat.seat_index" :active="seatActive(south.seat)"
-                :ended="showResult" :win="south.win" :win-rank="south.winRank" :win-source="south.winSource" :settlement="south.settlement"
-                :latest-action="seatActions[south.seat.seat_index]"
-                :dealer="diceActive && south.seat.seat_index === prehand.dealer_seat"
-                :ready="showReadiness && !showResult ? south.seat.ready : null"
-                :score="playerScore(south.seat)"
-                :can-remove-bot="canRemoveBot(south.seat)" :bot-action-disabled="!enabled"
-                :bot-leaving="occupiedBots.get(south.seat.user_id)?.pending_leave"
-              >
-                <template #portrait="{ src, nickname }">
-                  <SeatAvatar
-                    :src="src" :user-id="south.seat.user_id" :seat-index="south.seat.seat_index" :label="nickname"
-                    :interactive="interactiveAvatar(south.seat)" :view-switch="!seated" :removable="canRemoveBot(south.seat)"
-                    :current-view="spectatorSeat === south.seat.seat_index"
-                    @open="openSeatAvatar(south.seat, $event)" @longpress="openBotRemovalBubble(south.seat, $event)"
-                  />
-                </template>
-              </SeatPanel>
-              <div v-if="seated && showHand && !showResult" class="hand-area">
-                <div v-if="receivedTiles.length" class="exchange-received" aria-label="本手换入的牌">
-                  <strong>换入</strong>
-                  <MahjongTile v-for="(tile, index) in receivedTiles" :key="index" :tile="tile" size="mini" />
-                </div>
-                <HandMatrix
-                  :tiles="hand.my_tiles || emptyTiles"
-                  :drawn-tile="hand.my_drawn_tile"
-                  :hand-key="hand.hand_id"
-                  :can-discard="myTurn && enabled"
-                  :disabled="busy"
-                  :dimmed="dimmedByDingque"
-                  :exchange-active="exchanging"
-                  :exchange-enabled="canExchange"
-                  :suggested-tiles="hintTiles"
-                  @select="selectedTile = $event"
-                  @exchange-select="exchangeTiles = $event"
-                  @discard="discard"
-                />
-              </div>
-              <div v-else-if="spectatorPlayer && showHand && !showResult" class="hand-area spectator-area">
-                <section class="spectator-hand" :aria-label="`${spectatorPlayer.nickname}的手牌`">
-                  <strong>{{ spectatorPlayer.nickname }}的手牌</strong>
-                  <div class="spectator-tiles">
-                    <MahjongTile v-for="(tile, index) in hand.my_tiles" :key="index" :tile="tile" size="hand" />
+                <div class="table-center">
+                  <section v-if="showResult" class="result-heading" aria-label="本手亮牌">
+                    <h3>全桌亮牌</h3>
+                    <p>{{ REASONS[hand.settlement?.reason] || '本手结束' }}</p>
+                  </section>
+                  <div v-else-if="diceActive || exchanging" class="dice-tray">
+                    <TableDice
+                      :dice="diceRoll?.dice" :rolling="diceRolling"
+                      :label="diceLabel"
+                    />
+                    <ul v-if="diceActive && diceScoreboard.length" class="dice-scores" aria-label="定庄点数">
+                      <li
+                        v-for="score in diceScoreboard" :key="score.seat_index"
+                        :class="{ 'dice-score-dealer': score.seat_index === prehand.dealer_seat }"
+                      >
+                        <span>{{ names[score.seat_index] }}</span>
+                        <strong>{{ score.total }}</strong>
+                      </li>
+                    </ul>
                   </div>
-                </section>
+                  <DiscardRiver
+                    v-else-if="showHand"
+                    :key="hand.hand_id"
+                    :groups="discardGroups" :last-discard="hand.last_discard" :claim="canRespond || !seated ? claim : null"
+                    :wall-remaining="hand.wall_remaining"
+                    :pending-discard-seat="portraitTable && myTurn ? mySeat : -1"
+                    :show-lanes="phase !== PHASE.DINGQUE"
+                  />
+                  <div v-else class="table-readout">
+                    <strong>{{ showReadyCount ? readyCount : occupied }} / 4</strong>
+                    <span>{{ showReadyCount ? '已准备' : '已入座' }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="south-zone">
+                <SeatPanel
+                  class="seat-south" :seat="south.seat" :player="south.player" position="south"
+                  :self="isOwnSeat(south.seat)" :viewing="spectatorSeat === south.seat.seat_index" :active="seatActive(south.seat)"
+                  :ended="showResult" :win="south.win" :win-rank="south.winRank" :win-source="south.winSource" :settlement="south.settlement"
+                  :latest-action="seatActions[south.seat.seat_index]"
+                  :dealer="diceActive && south.seat.seat_index === prehand.dealer_seat"
+                  :ready="showReadiness && !showResult ? south.seat.ready : null"
+                  :score="playerScore(south.seat)"
+                  :can-remove-bot="canRemoveBot(south.seat)" :bot-action-disabled="!enabled"
+                  :bot-leaving="occupiedBots.get(south.seat.user_id)?.pending_leave"
+                >
+                  <template #portrait="{ src, nickname }">
+                    <SeatAvatar
+                      :src="src" :user-id="south.seat.user_id" :seat-index="south.seat.seat_index" :label="nickname"
+                      :interactive="interactiveAvatar(south.seat)" :view-switch="!seated" :removable="canRemoveBot(south.seat)"
+                      :current-view="spectatorSeat === south.seat.seat_index"
+                      @open="openSeatAvatar(south.seat, $event)" @longpress="openBotRemovalBubble(south.seat, $event)"
+                    />
+                  </template>
+                </SeatPanel>
+                <Teleport to="#portrait-hand" :disabled="!portraitTable" defer>
+                  <div v-if="seated && showHand && !showResult" class="hand-area private-hand">
+                    <div v-if="receivedTiles.length" class="exchange-received" aria-label="本手换入的牌">
+                      <strong>换入</strong>
+                      <MahjongTile v-for="(tile, index) in receivedTiles" :key="index" :tile="tile" size="mini" />
+                    </div>
+                    <HandMatrix
+                      :tiles="hand.my_tiles || emptyTiles"
+                      :drawn-tile="hand.my_drawn_tile"
+                      :hand-key="hand.hand_id"
+                      :can-discard="myTurn && enabled"
+                      :disabled="busy"
+                      :dimmed="dimmedByDingque"
+                      :exchange-active="exchanging"
+                      :exchange-enabled="canExchange"
+                      :suggested-tiles="hintTiles"
+                      @select="selectedTile = $event"
+                      @exchange-select="exchangeTiles = $event"
+                      @discard="discard"
+                    />
+                  </div>
+                  <div v-else-if="spectatorPlayer && showHand && !showResult" class="hand-area spectator-area">
+                    <section class="spectator-hand" :aria-label="`${spectatorPlayer.nickname}的手牌`">
+                      <strong>{{ spectatorPlayer.nickname }}的手牌</strong>
+                      <div class="spectator-tiles">
+                        <MahjongTile v-for="(tile, index) in hand.my_tiles" :key="index" :tile="tile" size="hand" />
+                      </div>
+                    </section>
+                  </div>
+                </Teleport>
               </div>
             </div>
           </div>
-        </div>
 
-        <ActionDock
-          :active="canRoll || canExchange || canDingque || myTurn || canRespond"
-          :title="dock.title" :description="dock.text"
-          :remaining="deadline && !ended ? remaining : null"
-          :claim-remaining="turnOptions.length && turnOptionsDeadline ? turnOptionsRemaining : null"
-          :claim-tile="canRespond ? claim.tile : null"
-          :claim-source="canRespond ? names[claim.from_seat] : ''"
-          :hint-text="hintText"
-          :hint-visible="Boolean(actionHint)"
-          :notice="session ? notice : ''"
-          @accept-hint="acceptHint"
-        >
-            <template v-if="closing && !ended"></template>
-            <template v-else-if="ended || !seated">
-              <button v-if="lastSettlement" type="button" class="button quiet" @click="openModal('settlement')">查看结算</button>
-              <button v-if="ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
-            </template>
-            <RollButton v-else-if="canRoll" :disabled="!enabled || remaining <= 0" @hold="holdingDice = $event" @roll="rollDice" />
-            <button
-              v-else-if="canExchange" type="button" class="button primary"
-              :class="{ suggested: actionHint && actionHint.task === HINT_TASK.EXCHANGE }"
-              :disabled="!enabled || (exchangeTiles.length !== 3 && !(actionHint && actionHint.task === HINT_TASK.EXCHANGE))"
-              @click="exchangeHand"
+          <div class="table-controls">
+            <ActionDock
+              :active="!closing && (canRoll || canExchange || canDingque || myTurn || canRespond)"
+              :compact="portraitTable"
+              :title="portraitTable && myTurn ? '轮到你' : dock.title"
+              :description="portraitTable ? compactDockText : dock.text"
+              :remaining="deadline && !ended ? remaining : null"
+              :clock-label="portraitTable ? (myTurn ? '出牌' : canRespond ? '鸣牌' : '') : ''"
+              :claim-remaining="turnOptions.length && turnOptionsDeadline ? turnOptionsRemaining : null"
+              :claim-tile="canRespond ? claim.tile : null"
+              :claim-source="canRespond ? names[claim.from_seat] : ''"
+              :hint-text="hintText"
+              :hint-visible="Boolean(actionHint)"
+              :notice="dockNotice"
+              @accept-hint="acceptHint"
             >
-              确认换牌
-            </button>
-            <template v-else-if="canDingque">
+              <template v-if="closing && !ended"></template>
+              <template v-else-if="ended || !seated">
+                <button v-if="!portraitTable && lastSettlement" type="button" class="button quiet" @click="openModal('settlement')">查看结算</button>
+                <button v-if="!portraitTable && ended" type="button" class="button quiet" :disabled="busy" @click="returnToLobby">返回大厅</button>
+              </template>
+              <RollButton v-else-if="canRoll" :disabled="!enabled || remaining <= 0" @hold="holdingDice = $event" @roll="rollDice" />
               <button
-                v-for="(suit, index) in SUITS" :key="suit" type="button" class="button suit-button" :data-suit="index + 1"
-                :class="{ suggested: actionHint && actionHint.task === HINT_TASK.DINGQUE && actionHint.suit === index + 1 }"
-                :disabled="!enabled" @click="handCommand(COMMAND.DINGQUE, { dingque_suit: index + 1 })"
+                v-else-if="canExchange" type="button" class="button primary"
+                :class="{ suggested: actionHint && actionHint.task === HINT_TASK.EXCHANGE }"
+                :disabled="!enabled || (exchangeTiles.length !== 3 && !(actionHint && actionHint.task === HINT_TASK.EXCHANGE))"
+                @click="exchangeHand"
               >
-                缺{{ suit }} <small>{{ hand.my_tiles.filter((tile) => tile.suit === index + 1).length }} 张</small>
+                确认换牌
               </button>
-            </template>
-            <template v-else-if="canRespond">
-              <button
-                type="button" class="button quiet"
-                :class="{ suggested: actionHint && actionHint.task === HINT_TASK.CLAIM && actionHint.claim_kind === 4 }"
-                :disabled="!enabled" @click="handlePass"
-              >过</button>
-              <button
-                v-for="option in claim.options" :key="option.kind" type="button" class="button primary"
-                :class="{ suggested: isSuggestedOption(option, HINT_TASK.CLAIM) }"
-                :disabled="!enabled" @click="handleClaim(option, claim)"
-              >
-                {{ CLAIM_LABELS[option.kind] }} {{ tileName(option.tile) }}<small v-if="option.fan_total"> {{ option.fan_total }} 番</small>
-              </button>
-            </template>
-            <template v-else-if="myTurn">
-              <button v-if="turnOptions.length" type="button" class="button quiet" :disabled="!enabled" @click="handlePass">继续出牌</button>
-              <button
-                v-for="option in turnOptions" :key="`${option.kind}-${option.tile.suit}-${option.tile.rank}`"
-                type="button" class="button quiet" :class="{ suggested: isSuggestedOption(option, HINT_TASK.TURN) }"
-                :disabled="!enabled" @click="handleClaim(option)"
-              >{{ option.kind === 3 ? '胡 · 自摸' : `${CLAIM_LABELS[option.kind]} ${tileName(option.tile)}` }}</button>
-              <button type="button" class="button primary" :disabled="!enabled || !discardable(selectedTile)" @click="discard(selectedTile)">
-                {{ selectedTile && discardable(selectedTile) ? `打出 ${tileName(selectedTile)}` : '出牌' }}
-              </button>
-            </template>
-            <template v-else-if="seated && showReadiness">
-              <button v-if="lastSettlement" type="button" class="button quiet" @click="openModal('settlement')">查看结算</button>
-              <button type="button" class="button primary" :disabled="!enabled || !canReady" @click="command(COMMAND.READY)">
-                {{ mySeatView?.ready ? '已准备' : showResult ? '开始下一手' : '准备' }}
-              </button>
-            </template>
-        </ActionDock>
+              <template v-else-if="canDingque">
+                <button
+                  v-for="(suit, index) in SUITS" :key="suit" type="button" class="button suit-button" :data-suit="index + 1"
+                  :class="{ suggested: actionHint && actionHint.task === HINT_TASK.DINGQUE && actionHint.suit === index + 1 }"
+                  :disabled="!enabled" @click="handCommand(COMMAND.DINGQUE, { dingque_suit: index + 1 })"
+                >
+                  缺{{ suit }} <small>{{ hand.my_tiles.filter((tile) => tile.suit === index + 1).length }} 张</small>
+                </button>
+              </template>
+              <template v-else-if="canRespond">
+                <button
+                  type="button" class="button quiet"
+                  :class="{ suggested: actionHint && actionHint.task === HINT_TASK.CLAIM && actionHint.claim_kind === 4 }"
+                  :disabled="!enabled" @click="handlePass"
+                >过</button>
+                <button
+                  v-for="option in claim.options" :key="option.kind" type="button" class="button primary"
+                  :class="{ suggested: isSuggestedOption(option, HINT_TASK.CLAIM) }"
+                  :disabled="!enabled" @click="handleClaim(option, claim)"
+                >
+                  {{ CLAIM_LABELS[option.kind] }} {{ tileName(option.tile) }}<small v-if="option.fan_total"> {{ option.fan_total }} 番</small>
+                </button>
+              </template>
+              <template v-else-if="myTurn">
+                <button v-if="turnOptions.length" type="button" class="button quiet" :disabled="!enabled" @click="handlePass">{{ portraitTable ? '过' : '继续出牌' }}</button>
+                <button
+                  v-for="option in turnOptions" :key="`${option.kind}-${option.tile.suit}-${option.tile.rank}`"
+                  type="button" class="button quiet" :class="{ suggested: isSuggestedOption(option, HINT_TASK.TURN) }"
+                  :disabled="!enabled" @click="handleClaim(option)"
+                >{{ option.kind === 3 ? '胡 · 自摸' : `${CLAIM_LABELS[option.kind]} ${tileName(option.tile)}` }}</button>
+                <button v-if="!portraitTable" type="button" class="button primary" :disabled="!enabled || !discardable(selectedTile)" @click="discard(selectedTile)">
+                  {{ selectedTile && discardable(selectedTile) ? `打出 ${tileName(selectedTile)}` : '出牌' }}
+                </button>
+              </template>
+              <template v-else-if="seated && showReadiness">
+                <button v-if="!portraitTable && lastSettlement" type="button" class="button quiet" @click="openModal('settlement')">查看结算</button>
+                <button type="button" class="button primary" :disabled="!enabled || !canReady" @click="command(COMMAND.READY)">
+                  {{ mySeatView?.ready ? '已准备' : showResult ? '开始下一手' : '准备' }}
+                </button>
+              </template>
+            </ActionDock>
+            <div v-show="showPortraitHand" id="portrait-hand" class="portrait-hand"></div>
+          </div>
+        </div>
       </section>
       <RoomLobby
         v-else-if="session"
@@ -860,11 +904,11 @@ onUnmounted(() => {
                 <small v-if="connection !== 'online'" class="muted" role="status">{{ connection === 'retrying' ? '连接中断，正在重试' : '正在连接' }}</small>
                 <small v-else class="muted">{{ seated && !ended ? `${mySeat + 1} 号位` : tableId && !ended ? '观战中' : '大厅' }}</small>
               </div>
-              <button type="button" class="button quiet" :disabled="busy" @click="logout">退出</button>
-            </div>
-            <div v-if="seated && !ended && (!pendingLeave || isHost)" class="profile-actions">
-              <button v-if="!pendingLeave" type="button" class="button quiet" :disabled="!enabled" @click="openModal('leave')">离座</button>
-              <button v-if="isHost" type="button" class="button danger" :disabled="!enabled" @click="openModal('close')">收桌</button>
+              <button v-if="!tableId" type="button" class="button quiet" :disabled="busy" @click="logout">退出</button>
+              <div v-else-if="seated && !ended && (!pendingLeave || isHost)" class="profile-actions">
+                <button v-if="!pendingLeave" type="button" class="button quiet" :disabled="!enabled" @click="openModal('leave')">离座</button>
+                <button v-if="isHost" type="button" class="button danger" :disabled="!enabled" @click="openModal('close')">收桌</button>
+              </div>
             </div>
           </section>
 

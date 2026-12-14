@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 
+defineProps({ hideControl: Boolean })
+
 const touch = window.matchMedia('(pointer: coarse)')
 const portrait = window.matchMedia('(orientation: portrait)')
 const installed = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)')
@@ -163,7 +165,7 @@ onUnmounted(() => {
 
 <template>
   <button
-    v-if="isTouch && (isFullscreen || (!isInstalled && (requestFullscreen || isIPhone)))"
+    v-if="!hideControl && isTouch && (isFullscreen || (!isInstalled && (requestFullscreen || isIPhone)))"
     type="button" class="button quiet fullscreen-button" data-fullscreen-control
     :aria-label="buttonLabel" :title="buttonLabel" @click="toggleFullscreen"
   >
