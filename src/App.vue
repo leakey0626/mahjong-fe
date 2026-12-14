@@ -34,7 +34,9 @@ const inviteCode = ref('')
 const selectedTile = ref(null)
 const matchingFace = ref('')
 const portraitQuery = window.matchMedia('(max-width: 570px) and (orientation: portrait)')
+const touchLandscapeQuery = window.matchMedia('(orientation: landscape) and (pointer: coarse)')
 const isPortrait = ref(portraitQuery.matches)
+const isTouchLandscape = ref(touchLandscapeQuery.matches)
 const exchangeTiles = ref([])
 const hintEnabled = ref(true)
 const holdingDice = ref(false)
@@ -135,9 +137,12 @@ const canExchange = computed(() => Boolean(exchanging.value && seated.value && !
 const canDingque = computed(() => !ended.value && seated.value && !pendingLeave.value && phase.value === PHASE.DINGQUE && !myPlayer.value?.has_dingque)
 const myTurn = computed(() => !ended.value && !closing.value && seated.value && !pendingLeave.value
   && phase.value === PHASE.PLAYING && hand.value.acting_seat === mySeat.value)
+const selectedTurnTile = computed(() => myTurn.value ? selectedTile.value : null)
 const claim = computed(() => hand.value?.claim_window)
 const canRespond = computed(() => Boolean(!ended.value && !closing.value && seated.value && !pendingLeave.value
   && claim.value?.options?.length && !claim.value.responded))
+const showHandAction = computed(() => (portraitTable.value || isTouchLandscape.value)
+  && (myTurn.value || canRespond.value || canDingque.value || canExchange.value))
 const showThinking = computed(() => phase.value === PHASE.CLAIMING && !ended.value && !closing.value && !canRespond.value)
 const turnOptionsDeadline = computed(() => myTurn.value ? hand.value.turn_options_deadline || 0 : 0)
 const turnOptionsRemaining = computed(() => secondsUntil(turnOptionsDeadline.value))
@@ -382,7 +387,7 @@ function secondsUntil(timestamp) {
 }
 
 function discardable(tile) {
-  return Boolean(tile)
+  return Boolean(tile && hand.value?.my_tiles?.some((own) => sameTile(own, tile)))
 }
 
 function dimmedByDingque(tile) {
@@ -611,16 +616,19 @@ watch(tableId, (current) => {
 }, { flush: 'post' })
 watch(canRoll, (allowed) => { if (!allowed) holdingDice.value = false })
 
-function syncPortrait() {
+function syncTableLayout() {
   isPortrait.value = portraitQuery.matches
+  isTouchLandscape.value = touchLandscapeQuery.matches
 }
 
 onMounted(() => {
-  portraitQuery.addEventListener('change', syncPortrait)
+  portraitQuery.addEventListener('change', syncTableLayout)
+  touchLandscapeQuery.addEventListener('change', syncTableLayout)
   clockTimer = setInterval(() => { now.value = Math.floor(Date.now() / 1000) }, 200)
 })
 onUnmounted(() => {
-  portraitQuery.removeEventListener('change', syncPortrait)
+  portraitQuery.removeEventListener('change', syncTableLayout)
+  touchLandscapeQuery.removeEventListener('change', syncTableLayout)
   clearInterval(clockTimer)
   botsController?.abort()
 })
@@ -783,7 +791,17 @@ onUnmounted(() => {
                       @select="selectedTile = $event"
                       @exchange-select="exchangeTiles = $event"
                       @discard="discard"
-                    />
+                    >
+                      <template #actions>
+                        <button
+                          v-if="showHandAction"
+                          type="button"
+                          class="button primary hand-turn-action"
+                          :disabled="!enabled || (selectedTurnTile ? !discardable(selectedTurnTile) : !actionHint)"
+                          @click="selectedTurnTile ? discard(selectedTurnTile) : acceptHint()"
+                        >{{ selectedTurnTile ? '打出' : '采纳' }}</button>
+                      </template>
+                    </HandMatrix>
                   </div>
                   <div v-else-if="spectatorPlayer && showHand && !showResult" class="hand-area spectator-area">
                     <section class="spectator-hand" :aria-label="`${spectatorPlayer.nickname}的手牌`">
@@ -811,6 +829,7 @@ onUnmounted(() => {
               :claim-source="canRespond ? names[claim.from_seat] : ''"
               :hint-text="hintText"
               :hint-visible="Boolean(actionHint)"
+              :hide-hint-action="showHandAction"
               :notice="dockNotice"
               @accept-hint="acceptHint"
             >
@@ -858,7 +877,7 @@ onUnmounted(() => {
                   type="button" class="button quiet" :class="{ suggested: isSuggestedOption(option, HINT_TASK.TURN) }"
                   :disabled="!enabled" @click="handleClaim(option)"
                 >{{ option.kind === 3 ? '胡 · 自摸' : `${CLAIM_LABELS[option.kind]} ${tileName(option.tile)}` }}</button>
-                <button v-if="!portraitTable" type="button" class="button primary" :disabled="!enabled || !discardable(selectedTile)" @click="discard(selectedTile)">
+                <button v-if="!showHandAction" type="button" class="button primary" :disabled="!enabled || !discardable(selectedTile)" @click="discard(selectedTile)">
                   {{ selectedTile && discardable(selectedTile) ? `打出 ${tileName(selectedTile)}` : '出牌' }}
                 </button>
               </template>

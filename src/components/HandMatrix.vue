@@ -413,6 +413,7 @@ function stopPointer(event) {
       <button class="hand-tool" type="button" :disabled="disabled || !tiles?.length" @click="sortTiles">
         一键理牌
       </button>
+      <slot name="actions" />
     </div>
 
     <div ref="viewport" class="hand-viewport">
@@ -497,6 +498,11 @@ function stopPointer(event) {
   display: flex;
   justify-content: flex-end;
   margin-bottom: 7px;
+}
+
+.hand-heading:has(.hand-turn-action) {
+  flex-direction: column;
+  gap: 4px;
 }
 
 .hand-tool {

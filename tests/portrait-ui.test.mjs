@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { COMMAND } from '../src/game.js'
 import { fixtureScenes, installMahjongFixture } from './portrait-fixtures.mjs'
 import { replayScenes, installReplayFixture } from './portrait-replay-fixtures.mjs'
 import { browsers, launchBrowser, serveProduction } from './support/portrait-browser.mjs'
@@ -98,14 +99,14 @@ function readLayout() {
   const actors = all(dock, '.dock-actions button')
   const targets = [
     ...all(arena, 'button.mahjong-tile, button.seat-portrait'),
-    ...all(hand, 'button.hand-cell.has-tile, button.mahjong-tile, button.hand-tool'),
+    ...all(hand, 'button.hand-cell.has-tile, button.mahjong-tile, button.hand-tool, button.hand-turn-action'),
     ...all(dock, '.dock-actions button, button.mahjong-tile'),
   ]
   const visibleContent = [
     ...all(arena, '.discard-tiles .mahjong-tile, .seat-open-hand .mahjong-tile, .seat-melds .mahjong-tile, .seat-waits .mahjong-tile, .seat-win-tile .mahjong-tile'),
     ...all(arena, '.seat-name, .seat-ready, .seat-win-label, .seat-result-names > span, .seat-result-fan, .result-heading'),
     ...all(arena, '.table-readout, .dice-caption, .dice-scores li, .dice-scores li span'),
-    ...all(hand, '.hand-cell.has-tile, .spectator-tiles .mahjong-tile, .exchange-received strong, .exchange-received .mahjong-tile'),
+    ...all(hand, '.hand-cell.has-tile, .hand-turn-action, .spectator-tiles .mahjong-tile, .exchange-received strong, .exchange-received .mahjong-tile'),
     ...all(dock, '.dock-actions button, .portrait-dock-copy h3, .portrait-dock-copy p, .dock-copy h3, .dock-copy p, .countdown, .dock-notice'),
   ]
   const gameBottom = Math.max(...[arena, dock, hand].map(element => bounds(element)?.bottom ?? 0))
@@ -405,6 +406,49 @@ async function verifyDisabledTileMatching(browser, origin) {
   }
 }
 
+async function verifyHandTurnActions(browser, origin) {
+  const scene = availableScenes.find(({ name }) => name === 'last-wall-turn')
+  const { page, context, fixture, errors } = await loadScene(browser, origin, { width: 390, height: 844 }, scene)
+  try {
+    const { hand: snapshot } = fixture.snapshot
+    const hint = snapshot.action_hint.tile
+    const hand = page.locator('.hand-area')
+    const sort = hand.getByRole('button', { name: '一键理牌', exact: true })
+    const adopt = hand.getByRole('button', { name: '采纳', exact: true })
+    const discard = hand.getByRole('button', { name: '打出', exact: true })
+    const tile = hand.locator('.hand-cell.has-tile').filter({
+      hasNot: page.locator(`.mahjong-tile[data-tile-face="${hint.suit}:${hint.rank}"]`),
+    }).first()
+    const discardWith = (label, payload) => verifyActions(page, [{
+      label, scope: '.hand-area', command: COMMAND.DISCARD, payload: { hand_id: snapshot.hand_id, tile: payload },
+    }])
+
+    await adopt.waitFor()
+    const sortBox = await sort.boundingBox()
+    const adoptBox = await adopt.boundingBox()
+    assert.ok(adoptBox.y >= sortBox.y + sortBox.height, 'The turn action is below the sort button')
+    await tile.tap()
+    await discard.waitFor()
+    assert.equal(await tile.getAttribute('aria-pressed'), 'true', 'Selecting a tile takes precedence over the hint')
+    await sort.tap()
+    await adopt.waitFor()
+    await discardWith('采纳', hint)
+    await page.waitForFunction(() => !document.querySelector('button.hand-tool').disabled)
+
+    await page.getByRole('button', { name: '打法提示', exact: true }).tap()
+    assert.ok(await adopt.isDisabled(), 'Turning hints off disables adoption')
+    const face = await tile.locator('.mahjong-tile').getAttribute('data-tile-face')
+    const [suit, rank] = face.split(':').map(Number)
+    await tile.tap()
+    await discard.waitFor()
+    await discardWith('打出', { suit, rank })
+    assert.equal(await page.evaluate(() => window.__mahjongFixture.commands.length), 2, 'Each button tap sends one command')
+    assert.deepEqual(errors, [], 'Browser errors after hand-turn actions')
+  } finally {
+    await context.close()
+  }
+}
+
 async function verifyRobKongDetails(page, { expectation, snapshot }) {
   const robbedKongs = snapshot.hand?.wins?.filter(win => win.rob_kong) ?? []
   if (!expectation.result || !robbedKongs.length) return
@@ -535,6 +579,7 @@ test('phone portrait gameplay', { concurrency: 3 }, async t => {
     const browser = await launchBrowser(engine)
     try {
       await t.test(`${engine} tile matching is off and hand taps still work`, { timeout: 15_000 }, () => verifyDisabledTileMatching(browser, origin))
+      await t.test(`${engine} hand turn actions adopt the hint or discard the selection`, { timeout: 15_000 }, () => verifyHandTurnActions(browser, origin))
       await t.test(`${engine} tile and avatar image recovery`, { timeout: 15_000 }, () => verifyImageRecovery(browser, origin))
       await t.test(`${engine} stable and growing discard rivers`, { timeout: 15_000 }, () => verifyRiverGrowth(browser, origin))
       await Promise.all(viewports.flatMap((viewport, index) => scenes.map(scene =>
@@ -550,9 +595,16 @@ test('phone portrait gameplay', { concurrency: 3 }, async t => {
               path: join(artifacts, `${engine}-${viewport.width}x${viewport.height}-${scene.name}.png`),
             })
             assertLayout(layout, fixture)
+            if (scene.name === 'one-early-winner' || fixture.expectation.observer) {
+              assert.equal(await page.locator('.hand-turn-action').count(), 0, 'Waiting players and spectators have no hand action')
+            }
             assert.deepEqual(errors, [], 'Browser errors')
             if (index === 0) {
               await verifyRobKongDetails(page, fixture)
+              if (['exchange-available', 'dingque-received', 'claim-all-options', 'dual-clock-turn'].includes(scene.name)) {
+                const [suggested] = fixture.expectation.checks
+                await verifyActions(page, [{ ...suggested, label: '采纳', scope: '.hand-area' }])
+              }
               await verifyActions(page, fixture.expectation.checks)
               if (fixture.expectation.observer) await verifySpectatorChange(page, fixture.expectation)
             }

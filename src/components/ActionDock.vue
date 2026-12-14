@@ -13,6 +13,7 @@ defineProps({
   claimSource: { type: String, default: '' },
   hintText: { type: String, default: '' },
   hintVisible: Boolean,
+  hideHintAction: Boolean,
   notice: { type: String, default: '' },
 })
 
@@ -39,7 +40,7 @@ defineEmits(['accept-hint'])
             <span class="hint-label">打法提示</span>
             <strong>{{ hintText }}</strong>
           </p>
-          <button type="button" class="button hint-accept" aria-label="采纳打法建议" @click="$emit('accept-hint')">采纳</button>
+          <button v-if="!hideHintAction" type="button" class="button hint-accept" aria-label="采纳打法建议" @click="$emit('accept-hint')">采纳</button>
         </div>
         <div v-else class="dock-copy" aria-live="polite">
           <div v-if="active && claimTile" class="dock-claim">
