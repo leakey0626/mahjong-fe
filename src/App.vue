@@ -914,7 +914,7 @@ onUnmounted(() => {
         </section>
 
         <template v-else>
-          <section class="panel profile-panel" aria-label="当前账号">
+          <section v-if="!activeHand" class="panel profile-panel" aria-label="当前账号">
             <div class="profile-row">
               <button type="button" class="profile-avatar-button" aria-label="更换头像" :title="canChangeAvatar ? '更换头像' : '开桌前或两手之间可以更换头像'" :disabled="!canChangeAvatar" @click="openModal('avatar')">
                 <img class="profile-avatar" :src="portraitUrl(currentAvatar)" alt="" width="38" height="38">
