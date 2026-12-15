@@ -60,7 +60,12 @@ export function playerName(seats, index) {
   return seats.find((seat) => seat.seat_index === index)?.nickname || `${index + 1} 号位`
 }
 
-const fanAliases = { '对对胡': '碰碰胡', '清对': '清碰' }
+const fanAliases = {
+  '对对胡': '碰碰胡',
+  '清对': '清碰',
+  '单龙七对': '龙七对',
+  '清单龙七对': '清龙七对',
+}
 
 export function fanName(name) {
   return fanAliases[name] ?? name
